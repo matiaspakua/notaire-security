@@ -22,10 +22,17 @@ from pathlib import Path
 
 import yaml
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-CATALOG_PATH = REPO_ROOT / "security" / "cases" / "catalog.yml"
-POLICY_PATH = REPO_ROOT / "security" / "policy" / "security-policy.yml"
-SCANNER_PATH = REPO_ROOT / "security" / "scan_secrets.py"
+SECURITY = Path(__file__).resolve().parent
+_PARENT = SECURITY.parent
+REPO_ROOT = (
+    _PARENT
+    if (_PARENT / "docker-compose.yml").exists()
+    or (_PARENT / "docker-compose.prod.yml").exists()
+    else SECURITY
+)
+CATALOG_PATH = SECURITY / "cases" / "catalog.yml"
+POLICY_PATH = SECURITY / "policy" / "security-policy.yml"
+SCANNER_PATH = SECURITY / "scan_secrets.py"
 DEFAULT_REPORT = REPO_ROOT / "reports" / "security" / "latest"
 SEMGREP_ENV = {"SEMGREP_SEND_METRICS": "off"}
 
@@ -106,14 +113,14 @@ def assess_secrets(scan_root: Path) -> CaseResult:
 
 
 def resolve_semgrep(repo: Path) -> str | None:
-    vendored = repo / "security" / ".tools" / "venv" / "bin" / "semgrep"
+    vendored = SECURITY / ".tools" / "venv" / "bin" / "semgrep"
     if vendored.is_file() and os_access(vendored):
         return str(vendored)
     return shutil.which("semgrep")
 
 
 def resolve_trivy(repo: Path) -> str | None:
-    vendored = repo / "security" / ".tools" / "bin" / "trivy"
+    vendored = SECURITY / ".tools" / "bin" / "trivy"
     if vendored.is_file() and os_access(vendored):
         return str(vendored)
     return shutil.which("trivy")
@@ -143,8 +150,8 @@ def assess_sast(repo: Path, semgrep_bin: str | None) -> CaseResult:
     case["ci_tool"] = "semgrep + codeql"
     if not semgrep_bin:
         return _result(case, "FAIL", "semgrep is not installed; run security/tools/ensure_local_tools.sh")
-    rules = repo / "security" / "semgrep" / "notaire.yml"
-    fixture = repo / "security" / "semgrep" / "fixtures" / "bad"
+    rules = SECURITY / "semgrep" / "notaire.yml"
+    fixture = SECURITY / "semgrep" / "fixtures" / "bad"
     codeql = repo / ".github" / "workflows" / "codeql.yml"
     if not codeql.is_file() or "github/codeql-action" not in codeql.read_text(encoding="utf-8"):
         return _result(case, "FAIL", "CodeQL workflow is missing")
@@ -256,7 +263,7 @@ def assess_dast(repo: Path, base_url: str | None, skip: bool, profile: str) -> C
             "live baseline runs in run_pipeline.sh after the stack is up",
         )
     spec = importlib.util.spec_from_file_location(
-        "dast_baseline", repo / "security" / "dast_baseline.py"
+        "dast_baseline", SECURITY / "dast_baseline.py"
     )
     if spec is None or spec.loader is None:
         return _result(case, "FAIL", "dast_baseline.py is missing")
@@ -278,7 +285,7 @@ def run_cases(
     trivy_bin: str | None,
     only: str | None = None,
 ) -> list[CaseResult]:
-    catalog = load_catalog(repo / "security" / "cases" / "catalog.yml")
+    catalog = load_catalog(SECURITY / "cases" / "catalog.yml")
     results: list[CaseResult] = []
     for case in catalog["cases"]:
         if only and case["family"] != only and case["id"] != only:
@@ -348,7 +355,7 @@ def exit_code(results: list[CaseResult]) -> int:
 
 
 def install_tools(repo: Path) -> None:
-    script = repo / "security" / "tools" / "ensure_local_tools.sh"
+    script = SECURITY / "tools" / "ensure_local_tools.sh"
     completed = subprocess.run(["bash", str(script)], cwd=repo, check=False)
     if completed.returncode != 0:
         raise SystemExit(completed.returncode)

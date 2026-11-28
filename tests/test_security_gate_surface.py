@@ -13,7 +13,8 @@ from pathlib import Path
 
 import yaml
 
-REPO = Path(__file__).resolve().parents[2]
+from _layout import ADOPTER_CHECKOUT, REPO_ROOT, SECURITY  # noqa: E402
+REPO = REPO_ROOT
 CI = REPO / ".github" / "workflows" / "ci.yml"
 CODEQL = REPO / ".github" / "workflows" / "codeql.yml"
 ZAP = REPO / ".github" / "workflows" / "dast-zap.yml"
@@ -23,7 +24,7 @@ COMPOSE = REPO / "infra" / "observability" / "docker-compose.yml"
 HOMER = REPO / "infra" / "observability" / "dashboard" / "config.yml"
 PROMETHEUS = REPO / "infra" / "observability" / "prometheus" / "prometheus.yml"
 STACK = REPO / "infra" / "observability" / "grafana" / "provisioning" / "dashboards" / "notaire-stack-status.json"
-SUMMARY = REPO / "security" / "publish_summary.py"
+SUMMARY = SECURITY /  "publish_summary.py"
 PAGE = REPO / "infra" / "observability" / "security-reports" / "index.html"
 
 
@@ -34,6 +35,7 @@ def load_workflow(path: Path) -> dict:
     return data
 
 
+@unittest.skipUnless(ADOPTER_CHECKOUT, "product tree lives in the adopter repository")
 class GatePresenceTest(unittest.TestCase):
     def test_local_pipeline_runs_the_catalog_and_the_dast_baseline(self):
         pipeline = PIPELINE.read_text(encoding="utf-8")
@@ -107,6 +109,7 @@ class GatePresenceTest(unittest.TestCase):
         self.assertNotIn("ghp_", rendered)
 
 
+@unittest.skipUnless(ADOPTER_CHECKOUT, "infra report surface lives in the adopter repository")
 class InfraReportServiceTest(unittest.TestCase):
     def test_homer_and_compose_publish_the_report_service(self):
         compose = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))

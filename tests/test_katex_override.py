@@ -22,7 +22,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+from _layout import ADOPTER_CHECKOUT, REPO_ROOT, SECURITY  # noqa: E402
+REPO_ROOT = REPO_ROOT
 FRONTEND = REPO_ROOT / "frontend"
 FRONTEND_PACKAGE_JSON = FRONTEND / "package.json"
 FRONTEND_LOCKFILE = FRONTEND / "package-lock.json"
@@ -65,6 +66,7 @@ def lockfile_versions(lock: dict, name: str) -> list[str]:
     return versions
 
 
+@unittest.skipUnless(ADOPTER_CHECKOUT, "product tree lives in the adopter repository")
 class KatexOverrideTest(unittest.TestCase):
     def test_override_floor_helper(self):
         self.assertEqual(override_floor("^0.18.2"), (0, 18, 2))

@@ -15,10 +15,11 @@ import unittest
 
 import yaml
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-WORKFLOWS_DIR = os.path.join(REPO_ROOT, ".github", "workflows")
-DESIRED_JSON = os.path.join(REPO_ROOT, "security", "rulesets", "protect-main.desired.json")
-HOOKS_MD = os.path.join(REPO_ROOT, ".claude", "rules", "hooks.md")
+from _layout import ADOPTER_CHECKOUT, REPO_ROOT, SECURITY
+
+WORKFLOWS_DIR = os.path.join(str(REPO_ROOT), ".github", "workflows")
+DESIRED_JSON = os.path.join(str(SECURITY), "rulesets", "protect-main.desired.json")
+HOOKS_MD = os.path.join(str(REPO_ROOT), ".claude", "rules", "hooks.md")
 
 REQUIRED_CHECK_NAMES = (
     "CI",
@@ -117,6 +118,7 @@ class ProtectMainDesiredStateTest(unittest.TestCase):
         self.assertTrue(bypass in (None, []), f"bypass_actors must be empty, got {bypass!r}")
 
 
+@unittest.skipUnless(ADOPTER_CHECKOUT, "product workflows live in the adopter repository")
 class AggregatorJobsTest(unittest.TestCase):
     """Thin suite aggregators publish the exact ruleset check-run names."""
 
@@ -171,6 +173,7 @@ class AggregatorJobsTest(unittest.TestCase):
                 )
 
 
+@unittest.skipUnless(ADOPTER_CHECKOUT, "product workflows live in the adopter repository")
 class HooksDocumentationTest(unittest.TestCase):
     """hooks.md must describe protect-main, not the 2026-09-22 gap."""
 

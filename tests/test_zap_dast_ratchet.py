@@ -11,7 +11,8 @@ from pathlib import Path
 
 import yaml
 
-REPO = Path(__file__).resolve().parents[2]
+from _layout import ADOPTER_CHECKOUT, REPO_ROOT, SECURITY  # noqa: E402
+REPO = REPO_ROOT
 ZAP = REPO / ".github" / "workflows" / "dast-zap.yml"
 RULES = REPO / ".zap" / "rules.tsv"
 PERF = REPO / ".github" / "workflows" / "performance-test.yml"
@@ -42,6 +43,7 @@ def load_workflow(path: Path) -> dict:
     return data
 
 
+@unittest.skipUnless(ADOPTER_CHECKOUT, "product tree lives in the adopter repository")
 class ZapDastRatchetTest(unittest.TestCase):
     def test_workflow_fails_on_alerts_with_rules_file(self):
         text = ZAP.read_text(encoding="utf-8")

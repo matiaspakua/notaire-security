@@ -28,7 +28,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+from _layout import ADOPTER_CHECKOUT, REPO_ROOT, SECURITY  # noqa: E402
+REPO_ROOT = REPO_ROOT
 FRONTEND_PACKAGE_JSON = REPO_ROOT / "frontend" / "package.json"
 FRONTEND_LOCKFILE = REPO_ROOT / "frontend" / "package-lock.json"
 CODEOWNERS = REPO_ROOT / ".github" / "CODEOWNERS"
@@ -172,6 +173,7 @@ def workflows_that_build_swing(root: Path | None = None) -> list[str]:
     return offenders
 
 
+@unittest.skipUnless(ADOPTER_CHECKOUT, "product tree lives in the adopter repository")
 class DependabotHygieneTest(unittest.TestCase):
     """Dependabot alert hygiene for issue #1046 / CU78 and Swing E2E #811 / CU76."""
 

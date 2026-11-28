@@ -12,7 +12,8 @@ from pathlib import Path
 
 import yaml
 
-REPO = Path(__file__).resolve().parents[2]
+from _layout import ADOPTER_CHECKOUT, REPO_ROOT, SECURITY  # noqa: E402
+REPO = REPO_ROOT
 CADENCE = REPO / "github-page" / "lib" / "security-cadence.json"
 CONTENT = REPO / "github-page" / "lib" / "security-content.ts"
 WORKFLOWS = REPO / ".github" / "workflows"
@@ -26,6 +27,7 @@ def load_workflow(name: str) -> dict:
     return data
 
 
+@unittest.skipUnless(ADOPTER_CHECKOUT, "product tree lives in the adopter repository")
 class PublicCadenceTest(unittest.TestCase):
     def setUp(self):
         self.data = json.loads(CADENCE.read_text(encoding="utf-8"))

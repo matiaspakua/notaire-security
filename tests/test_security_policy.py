@@ -16,10 +16,11 @@ from pathlib import Path
 
 import yaml
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-POLICY = REPO_ROOT / "security" / "policy" / "security-policy.yml"
+from _layout import ADOPTER_CHECKOUT, REPO_ROOT, SECURITY  # noqa: E402
+REPO_ROOT = REPO_ROOT
+POLICY = SECURITY / "policy" / "security-policy.yml"
 CI = REPO_ROOT / ".github" / "workflows" / "ci.yml"
-VERIFY = REPO_ROOT / "security" / "verify.sh"
+VERIFY = SECURITY / "verify.sh"
 DASHBOARD = (
     REPO_ROOT
     / "infra"
@@ -30,10 +31,10 @@ DASHBOARD = (
     / "notaire-security.json"
 )
 ALERTS = REPO_ROOT / "infra" / "observability" / "prometheus" / "alert-rules.yml"
-PROGRAM = REPO_ROOT / "docs" / "200-architecture" / "206-security" / "CYBERSECURITY-PROGRAM.md"
+PROGRAM = SECURITY / "docs" / "CYBERSECURITY-PROGRAM.md"
 THREAT = REPO_ROOT / "docs" / "200-architecture" / "206-security" / "THREAT-MODEL-SYSTEM.md"
-TOOLS = REPO_ROOT / "docs" / "200-architecture" / "206-security" / "SECURITY-TOOLS.md"
-MONITORING = REPO_ROOT / "docs" / "200-architecture" / "206-security" / "MONITORING.md"
+TOOLS = SECURITY / "docs" / "SECURITY-TOOLS.md"
+MONITORING = SECURITY / "docs" / "MONITORING.md"
 OWASP = REPO_ROOT / "docs" / "200-architecture" / "206-security" / "OWASP-TOP10.md"
 DIAGRAM = REPO_ROOT / "docs" / "200-architecture" / "206-security" / "diagrams" / "trust-boundaries.puml"
 README = REPO_ROOT / "docs" / "200-architecture" / "206-security" / "README.md"
@@ -41,7 +42,7 @@ AUTH_THREAT = REPO_ROOT / "docs" / "200-architecture" / "206-security" / "THREAT
 SAD = REPO_ROOT / "docs" / "200-architecture" / "201-SAD" / "sad.md"
 FLEET = REPO_ROOT / "docs" / "300-development" / "304-ai-sdlc-cloud" / "FLEET-ARCHITECTURE.md"
 CU78 = REPO_ROOT / "docs" / "100-business" / "102-use-cases" / "CU78 – Security and Compliance.md"
-SCANNER = REPO_ROOT / "security" / "scan_secrets.py"
+SCANNER = SECURITY / "scan_secrets.py"
 
 STALE_RBAC = "no per-role authorization yet"
 
@@ -69,6 +70,7 @@ def planted_github_token() -> str:
     return "ghp_" + ("b" * 36)
 
 
+@unittest.skipUnless(ADOPTER_CHECKOUT, "policy docs and product tree live in the adopter repository")
 class PolicyDocumentTest(unittest.TestCase):
     def test_policy_declares_tools_sla_secrets_exceptions_and_review(self):
         policy = yaml.safe_load(POLICY.read_text(encoding="utf-8"))
@@ -187,19 +189,26 @@ class SecretScanTest(unittest.TestCase):
         self.assertEqual([], findings, scan_secrets.format_findings(findings))
 
     def test_ci_and_module_verify_enforce_the_scan(self):
-        ci = CI.read_text(encoding="utf-8")
-        self.assertIn("python3 security/scan_secrets.py", ci)
-        lines = ci.splitlines()
-        for index, line in enumerate(lines):
-            if "python3 security/scan_secrets.py" in line:
-                window = "\n".join(lines[max(0, index - 3) : index + 2])
-                self.assertNotIn("continue-on-error", window)
-                break
+        verify = VERIFY.read_text(encoding="utf-8")
+        self.assertIn("scan_secrets.py", verify)
+        self.assertIn("test_security_policy.py", verify)
+        if ADOPTER_CHECKOUT:
+            ci = CI.read_text(encoding="utf-8")
+            self.assertIn("python3 security/scan_secrets.py", ci)
+            lines = ci.splitlines()
+            for index, line in enumerate(lines):
+                if "python3 security/scan_secrets.py" in line:
+                    window = "\n".join(lines[max(0, index - 3) : index + 2])
+                    self.assertNotIn("continue-on-error", window)
+                    break
+            else:
+                self.fail("secret scan step not found")
         else:
-            self.fail("secret scan step not found")
-        self.assertIn("test_security_policy.py", VERIFY.read_text(encoding="utf-8"))
+            ci = CI.read_text(encoding="utf-8")
+            self.assertIn("bash verify.sh", ci)
 
 
+@unittest.skipUnless(ADOPTER_CHECKOUT, "grafana/prometheus live in the adopter repository")
 class SecurityMonitoringTest(unittest.TestCase):
     def test_dashboard_shows_login_failures_and_firing_alerts(self):
         dashboard = json.loads(DASHBOARD.read_text(encoding="utf-8"))

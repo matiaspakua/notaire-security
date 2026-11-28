@@ -1,6 +1,6 @@
 # Security test schema (issue #1500, CU78).
 # Each case names the local tool that runs before a pull request and the CI
-# control. Normative process: docs/200-architecture/206-security/CYBERSECURITY-PROGRAM.md.
+# control. Normative process: docs/CYBERSECURITY-PROGRAM.md (this repository).
 version: 1
 use_case: CU78
 issue: 1500

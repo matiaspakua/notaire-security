@@ -17,7 +17,14 @@ from pathlib import Path
 
 import yaml
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+SECURITY = Path(__file__).resolve().parent
+_PARENT = SECURITY.parent
+REPO_ROOT = (
+    _PARENT
+    if (_PARENT / "docker-compose.yml").exists()
+    or (_PARENT / "docker-compose.prod.yml").exists()
+    else SECURITY
+)
 DEFAULT_POLICY = Path(__file__).resolve().parent / "policy" / "security-policy.yml"
 
 SKIP_DIRS = {

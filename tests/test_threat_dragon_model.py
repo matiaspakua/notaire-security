@@ -19,7 +19,8 @@ from pathlib import Path
 
 import yaml
 
-REPO = Path(__file__).resolve().parents[2]
+from _layout import ADOPTER_CHECKOUT, REPO_ROOT, SECURITY  # noqa: E402
+REPO = REPO_ROOT
 MODEL = REPO / "docs" / "200-architecture" / "206-security" / "threat-model" / "notaire-system.threat-dragon.json"
 SCHEMA = REPO / "docs" / "200-architecture" / "206-security" / "threat-model" / "threat-dragon-v2.schema.json"
 REGISTER = REPO / "docs" / "200-architecture" / "206-security" / "threat-model" / "system.stride.yml"
@@ -88,6 +89,7 @@ def threat_ids(model):
     return found
 
 
+@unittest.skipUnless(ADOPTER_CHECKOUT, "product tree lives in the adopter repository")
 class ThreatDragonModelTest(unittest.TestCase):
     def test_model_matches_the_upstream_v2_schema_and_the_register(self):
         self.assertTrue(SCHEMA.is_file(), "vendored Threat Dragon v2 schema is missing")

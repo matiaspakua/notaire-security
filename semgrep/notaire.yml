@@ -42,7 +42,7 @@ rules:
       Spring CSRF protection is disabled. Browser requests authenticated by an
       HttpOnly cookie are vulnerable to cross-site request forgery. Use
       CookieCsrfTokenRepository or another CSRF strategy instead of csrf.disable().
-      See docs/200-architecture/206-security/CYBERSECURITY-PROGRAM.md.
+      See docs/CYBERSECURITY-PROGRAM.md (this repository).
     metadata:
       cwe: "CWE-352: Cross-Site Request Forgery (CSRF)"
       owasp: "A05:2021 – Security Misconfiguration"

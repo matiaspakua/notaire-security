@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Security program docs match the tree after release-only CI (CU78, #2003).
 
-Run with: python3 -m unittest security.tests.test_assessment_currency
+Run with: python3 tests/test_assessment_currency.py
 """
 
 from __future__ import annotations
@@ -9,13 +9,16 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
-SEC = REPO / "docs" / "200-architecture" / "206-security"
-ASSESSMENT = SEC / "ASSESSMENT-2026-11-05.md"
-PROGRAM = SEC / "CYBERSECURITY-PROGRAM.md"
-TOOLS = SEC / "SECURITY-TOOLS.md"
-OWASP = SEC / "OWASP-TOP10.md"
-README = SEC / "README.md"
+from _layout import ADOPTER_CHECKOUT, REPO_ROOT, SECURITY  # noqa: E402
+
+REPO = REPO_ROOT
+PROGRAM_DOCS = SECURITY / "docs"
+PRODUCT_SEC = REPO / "docs" / "200-architecture" / "206-security"
+ASSESSMENT = PROGRAM_DOCS / "ASSESSMENT-2026-11-05.md"
+PROGRAM = PROGRAM_DOCS / "CYBERSECURITY-PROGRAM.md"
+TOOLS = PROGRAM_DOCS / "SECURITY-TOOLS.md"
+OWASP = PRODUCT_SEC / "OWASP-TOP10.md"
+README = PRODUCT_SEC / "README.md"
 SKILL = REPO / ".claude" / "skills" / "notaire-cybersec" / "SKILL.md"
 FACTORY = REPO / "docs" / "300-development" / "304-ai-sdlc-cloud" / "SECURITY-GATES.md"
 
@@ -45,10 +48,15 @@ class AssessmentCurrencyTest(unittest.TestCase):
             self.assertIn(needle, text, needle)
 
     def test_program_docs_drop_stale_control_claims(self):
-        for path in (PROGRAM, OWASP, README):
+        for path in (PROGRAM, TOOLS):
             text = path.read_text(encoding="utf-8")
             for phrase in STALE:
                 self.assertNotIn(phrase, text, f"{path.name}: {phrase}")
+        if ADOPTER_CHECKOUT:
+            for path in (OWASP, README):
+                text = path.read_text(encoding="utf-8")
+                for phrase in STALE:
+                    self.assertNotIn(phrase, text, f"{path.name}: {phrase}")
         program = PROGRAM.read_text(encoding="utf-8")
         self.assertIn("#1683", program)
         self.assertIn("#2010", program)
@@ -57,6 +65,7 @@ class AssessmentCurrencyTest(unittest.TestCase):
         self.assertIn("pytm", tools)
         self.assertIn("preflight.sh --full", tools)
 
+    @unittest.skipUnless(ADOPTER_CHECKOUT, "agent guidance lives in the adopter repository")
     def test_agent_guidance_is_separate_from_the_product_assessment(self):
         skill = SKILL.read_text(encoding="utf-8")
         factory = FACTORY.read_text(encoding="utf-8")

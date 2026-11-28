@@ -24,8 +24,8 @@ from pathlib import Path
 
 import yaml
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-
+from _layout import ADOPTER_CHECKOUT, REPO_ROOT, SECURITY  # noqa: E402
+REPO_ROOT = REPO_ROOT
 INFRA_COMPOSE = REPO_ROOT / "infra" / "observability" / "docker-compose.yml"
 TESTING_DB_COMPOSE = REPO_ROOT / "testing" / "database" / "docker-compose.yml"
 ROOT_COMPOSE = REPO_ROOT / "docker-compose.yml"
@@ -146,6 +146,7 @@ def profile_commit_types(path: Path) -> set[str]:
     return set(match.group(1).split("|"))
 
 
+@unittest.skipUnless(ADOPTER_CHECKOUT, "product tree lives in the adopter repository")
 class ImagePinsAndDependabotTest(unittest.TestCase):
     """Image pin + Dependabot ecosystem hygiene for issue #1045 / CU78."""
 

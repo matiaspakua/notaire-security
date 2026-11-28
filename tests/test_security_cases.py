@@ -18,13 +18,14 @@ from pathlib import Path
 
 import yaml
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-CATALOG = REPO_ROOT / "security" / "cases" / "catalog.yml"
-RUNNER = REPO_ROOT / "security" / "run_gates.py"
-DAST = REPO_ROOT / "security" / "dast_baseline.py"
-RULES = REPO_ROOT / "security" / "semgrep" / "notaire.yml"
-FIXTURE = REPO_ROOT / "security" / "semgrep" / "fixtures" / "bad"
-ENSURE = REPO_ROOT / "security" / "tools" / "ensure_local_tools.sh"
+from _layout import ADOPTER_CHECKOUT, REPO_ROOT, SECURITY  # noqa: E402
+REPO_ROOT = REPO_ROOT
+CATALOG = SECURITY /  "cases" / "catalog.yml"
+RUNNER = SECURITY /  "run_gates.py"
+DAST = SECURITY /  "dast_baseline.py"
+RULES = SECURITY /  "semgrep" / "notaire.yml"
+FIXTURE = SECURITY /  "semgrep" / "fixtures" / "bad"
+ENSURE = SECURITY /  "tools" / "ensure_local_tools.sh"
 
 REQUIRED_CASES = (
     "SEC-TM-01",
@@ -65,6 +66,7 @@ def write_executable(path: Path, text: str) -> None:
     path.chmod(path.stat().st_mode | stat.S_IEXEC)
 
 
+@unittest.skipUnless(ADOPTER_CHECKOUT, "catalog evidence and product tree live in the adopter repository")
 class CatalogSchemaTest(unittest.TestCase):
     def test_catalog_specifies_threat_model_sast_dast_sca_and_secrets(self):
         catalog = yaml.safe_load(CATALOG.read_text(encoding="utf-8"))
@@ -96,7 +98,7 @@ class CatalogSchemaTest(unittest.TestCase):
         script = DAST.read_text(encoding="utf-8")
         self.assertEqual("/api/v1/people", cases["SEC-DAST-01"]["protected_path"])
         self.assertIn('PROTECTED_PATH = "/api/v1/people"', script)
-        tools = (REPO_ROOT / "docs/200-architecture/206-security/SECURITY-TOOLS.md").read_text(
+        tools = (SECURITY / "docs" / "SECURITY-TOOLS.md").read_text(
             encoding="utf-8"
         )
         self.assertIn("401 on `/api/v1/people`", tools)
@@ -104,6 +106,7 @@ class CatalogSchemaTest(unittest.TestCase):
         self.assertNotIn("/api/v1/personas", CATALOG.read_text(encoding="utf-8"))
 
 
+@unittest.skipUnless(ADOPTER_CHECKOUT, "adopter product tree required")
 class GateRunnerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -189,6 +192,7 @@ class GateRunnerTest(unittest.TestCase):
             self.assertEqual("SKIP", skipped[0]["status"])
 
 
+@unittest.skipUnless(ADOPTER_CHECKOUT, "adopter product tree required")
 class ProcessWiringTest(unittest.TestCase):
     def test_ai_sdlc_names_the_local_gate(self):
         for relative in SDLC_FILES:
@@ -266,6 +270,7 @@ def _passing_tools(root: Path) -> dict[str, str]:
     return {"semgrep": str(semgrep), "trivy": str(trivy)}
 
 
+@unittest.skipUnless(ADOPTER_CHECKOUT, "adopter product tree required")
 class RealSemgrepTest(unittest.TestCase):
     def test_rules_flag_the_fixture_and_the_repo_is_clean(self):
         gates = load_module(RUNNER, "run_gates_real")

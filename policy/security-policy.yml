@@ -1,5 +1,5 @@
 # Security policy as code (issue #307, CU78).
-# Normative prose lives in docs/200-architecture/206-security/CYBERSECURITY-PROGRAM.md.
+# Normative prose lives in docs/CYBERSECURITY-PROGRAM.md (this repository).
 version: 1
 use_case: CU78
 owner: Oficial de Seguridad

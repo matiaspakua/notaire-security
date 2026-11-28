@@ -11,7 +11,8 @@ from pathlib import Path
 
 import yaml
 
-REPO = Path(__file__).resolve().parents[2]
+from _layout import ADOPTER_CHECKOUT, REPO_ROOT, SECURITY  # noqa: E402
+REPO = REPO_ROOT
 REGISTER = REPO / "docs" / "200-architecture" / "206-security" / "threat-model" / "system.stride.yml"
 SYSTEM = REPO / "docs" / "200-architecture" / "206-security" / "THREAT-MODEL-SYSTEM.md"
 AUTH = REPO / "docs" / "200-architecture" / "206-security" / "THREAT-MODEL-AUTH-AUDIT.md"
@@ -29,6 +30,7 @@ LINDDUN_IDS = {"LD-1", "LD-2", "LD-3", "LD-4", "LD-5", "LD-6", "LD-7", "LD-8", "
 SECRET_MARKERS = ("ghp_", "BEGIN PRIVATE KEY", "AKIA", "sk_live_")
 
 
+@unittest.skipUnless(ADOPTER_CHECKOUT, "product tree lives in the adopter repository")
 class ThreatRegisterTest(unittest.TestCase):
     def setUp(self):
         self.text = REGISTER.read_text(encoding="utf-8")

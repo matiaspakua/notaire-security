@@ -6,8 +6,9 @@ import sys
 import tempfile
 import unittest
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-CHECKER = os.path.join(REPO_ROOT, "security", "check_installation_isolation.py")
+from _layout import REPO_ROOT, SECURITY
+
+CHECKER = os.path.join(str(SECURITY), "check_installation_isolation.py")
 
 
 def run_checker(env: dict | None = None, env_file: str | None = None) -> subprocess.CompletedProcess:
@@ -26,7 +27,7 @@ def run_checker(env: dict | None = None, env_file: str | None = None) -> subproc
         merged.update(env)
     return subprocess.run(
         command,
-        cwd=REPO_ROOT,
+        cwd=str(REPO_ROOT),
         env=merged,
         capture_output=True,
         text=True,
