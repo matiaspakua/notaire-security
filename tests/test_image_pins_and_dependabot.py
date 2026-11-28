@@ -26,8 +26,13 @@ import yaml
 
 from _layout import ADOPTER_CHECKOUT, REPO_ROOT, SECURITY  # noqa: E402
 REPO_ROOT = REPO_ROOT
+TESTING_ROOT = (
+    Path(os.environ["NOTAIRE_TESTING_ROOT"])
+    if os.environ.get("NOTAIRE_TESTING_ROOT")
+    else REPO_ROOT / "testing"
+)
 INFRA_COMPOSE = REPO_ROOT / "infra" / "observability" / "docker-compose.yml"
-TESTING_DB_COMPOSE = REPO_ROOT / "testing" / "database" / "docker-compose.yml"
+TESTING_DB_COMPOSE = TESTING_ROOT / "database" / "docker-compose.yml"
 ROOT_COMPOSE = REPO_ROOT / "docker-compose.yml"
 PROD_COMPOSE = REPO_ROOT / "docker-compose.prod.yml"
 
@@ -183,6 +188,10 @@ class ImagePinsAndDependabotTest(unittest.TestCase):
             f"infra images must be minor-or-digest pinned (#1045); unpinned={unpinned}",
         )
 
+    @unittest.skipUnless(
+        TESTING_DB_COMPOSE.is_file(),
+        "testing database compose lives in notaire-testing (set NOTAIRE_TESTING_ROOT)",
+    )
     def test_testing_database_stack_is_pinned(self):
         self.assertTrue(TESTING_DB_COMPOSE.is_file(), TESTING_DB_COMPOSE)
         images = compose_images(TESTING_DB_COMPOSE)
