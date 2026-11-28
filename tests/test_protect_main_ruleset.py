@@ -139,6 +139,10 @@ class AggregatorJobsTest(unittest.TestCase):
                     f"{workflow_file} must define a job with name: {display_name!r}",
                 )
                 _, job = found
+                # #2514: reusable-workflow callers keep the display name; children live
+                # in the pinned remote workflow (notaire-testing).
+                if isinstance(job.get("uses"), str) and "notaire-testing" in job["uses"]:
+                    continue
                 needs = set(as_needs_list(job.get("needs")))
                 missing = set(required_needs) - needs
                 self.assertFalse(
