@@ -1,0 +1,4 @@
+factory.db
+factory.db-wal
+factory.db-shm
+factory.db-journal
