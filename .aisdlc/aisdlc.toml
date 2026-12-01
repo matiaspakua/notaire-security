@@ -1,0 +1,22 @@
+# Minimal AI SDLC profile for notaire-security (factory intent NT-2, plan stage).
+# Only the plan gate is declared: `aisdlc gate plan` checks the change records under .aisdlc/changes.
+# The repository's own test command stays `bash verify.sh`; no gate here replaces it.
+
+[project]
+name = "notaire-security"
+level = 1
+schema_version = 1
+base = "origin/main"
+
+[tracker]
+# Factory intents (NT-n) have no GitHub issue yet; plain GitHub numbers (#n) are accepted too.
+issue_pattern = '#((?:NT-)?\d+)'
+
+[spec]
+dir = ".aisdlc/changes"
+sections = ["Why", "What changes", "Acceptance scenarios", "Test plan", "Traceability"]
+
+[[gates]]
+name = "change record complete"
+stage = "plan"
+run = "aisdlc change check"
