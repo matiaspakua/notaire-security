@@ -230,5 +230,82 @@ class SecurityMonitoringTest(unittest.TestCase):
         self.assertTrue(rule["annotations"]["description"])
 
 
+class PrunedWalkPropertyTest(unittest.TestCase):
+    def test_pruned_walk_matches_rglob_and_skips_skip_dirs(self):
+        import os
+        import random
+        import tempfile
+        from unittest import mock
+
+        scanner = load_scanner()
+        policy = {"secret_scan": {"ignore_literals": [], "ignore_path_prefixes": []}}
+        fake_key = "ghp_" + ("x" * 36)
+
+        def reference_rglob(root: Path) -> set[tuple[str, int, str]]:
+            out = set()
+            for path in root.rglob("*"):
+                if not path.is_file() or scanner._skipped(path):
+                    continue
+                if path.stat().st_size > scanner.MAX_BYTES:
+                    continue
+                data = path.read_bytes()
+                if b"\0" in data[:1024]:
+                    continue
+                rel = path.relative_to(root).as_posix()
+                for f in scanner.scan_text(data.decode("utf-8", errors="ignore"), rel, policy):
+                    out.add((f.path, f.line, f.kind))
+            return out
+
+        skip_choices = sorted(scanner.SKIP_DIRS)
+        normal_choices = ["src", "docs", "pkg", "sub"]
+        for seed in range(10):
+            rng = random.Random(seed)
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                for _ in range(15):
+                    in_skip = rng.choice([True, False])
+                    parts = [rng.choice(skip_choices if in_skip else normal_choices)]
+                    if rng.choice([True, False]):
+                        parts.append(rng.choice(normal_choices))
+                    d = root.joinpath(*parts)
+                    d.mkdir(parents=True, exist_ok=True)
+                    f = d / f"file_{rng.randint(0, 999)}.txt"
+                    content = f"token = {fake_key}\n" if rng.choice([True, False]) else "clean\n"
+                    f.write_text(content, encoding="utf-8")
+
+                # Always ensure a secret under node_modules is never reported
+                nm = root / "node_modules" / "pkg"
+                nm.mkdir(parents=True, exist_ok=True)
+                (nm / "leak.js").write_text(f"const k = '{fake_key}';\n", encoding="utf-8")
+
+                expected = reference_rglob(root)
+                scanned_dirs: list[str] = []
+                orig_scandir = os.scandir
+
+                def spy_scandir(path=".", *args, **kwargs):
+                    scanned_dirs.append(str(path))
+                    return orig_scandir(path, *args, **kwargs)
+
+                with mock.patch("os.scandir", side_effect=spy_scandir):
+                    actual = {
+                        (f.path, f.line, f.kind)
+                        for f in scanner.scan_tree(root, policy)
+                    }
+
+                self.assertEqual(expected, actual, f"mismatch for seed={seed}")
+                self.assertFalse(
+                    any("node_modules" in item for item in actual),
+                    "secret under node_modules must never be reported",
+                )
+                self.assertFalse(
+                    any(
+                        Path(d).name in scanner.SKIP_DIRS
+                        for d in scanned_dirs
+                        if Path(d) != root
+                    ),
+                    f"scan_tree descended into SKIP_DIRS: {scanned_dirs}",
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

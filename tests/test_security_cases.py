@@ -281,5 +281,62 @@ class RealSemgrepTest(unittest.TestCase):
         self.assertEqual("PASS", result.status, result.detail)
 
 
+class SastExcludesLayoutTest(unittest.TestCase):
+    def test_sast_excludes_are_relative_to_the_scanned_repo(self):
+        gates = load_module(RUNNER, "run_gates_excludes")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            adopter = root / "adopter"
+            sec = adopter / "security"
+            (sec / "semgrep" / "fixtures" / "bad").mkdir(parents=True)
+            (sec / "semgrep" / "notaire.yml").write_text("rules: []\n", encoding="utf-8")
+            (adopter / ".github" / "workflows").mkdir(parents=True)
+            (adopter / ".github" / "workflows" / "codeql.yml").write_text(
+                "uses: github/codeql-action/analyze@v3\n", encoding="utf-8"
+            )
+            (sec / ".github" / "workflows").mkdir(parents=True)
+            (sec / ".github" / "workflows" / "codeql.yml").write_text(
+                "uses: github/codeql-action/analyze@v3\n", encoding="utf-8"
+            )
+
+            argv_log = root / "semgrep_argv.jsonl"
+            stub = root / "semgrep"
+            write_executable(
+                stub,
+                "#!/usr/bin/env python3\n"
+                "import json, sys\n"
+                f"with open({str(argv_log)!r}, 'a', encoding='utf-8') as f:\n"
+                "    f.write(json.dumps(sys.argv[1:]) + '\\n')\n"
+                "if any('fixtures/bad' in a for a in sys.argv[1:]):\n"
+                "    print(json.dumps({'results': [{'check_id': 'test'}]}))\n"
+                "sys.exit(0)\n",
+            )
+
+            orig_security = gates.SECURITY
+            try:
+                gates.SECURITY = sec
+
+                # Standalone: --repo == sec
+                argv_log.unlink(missing_ok=True)
+                res_standalone = gates.assess_sast(sec, str(stub))
+                self.assertEqual("PASS", res_standalone.status, res_standalone.detail)
+                calls = [json.loads(line) for line in argv_log.read_text(encoding="utf-8").splitlines()]
+                tree_call = calls[-1]
+                self.assertIn("semgrep/fixtures", tree_call)
+                self.assertIn(".tools", tree_call)
+                self.assertNotIn("security/semgrep/fixtures", tree_call)
+
+                # Adopter: --repo == adopter
+                argv_log.unlink(missing_ok=True)
+                res_adopter = gates.assess_sast(adopter, str(stub))
+                self.assertEqual("PASS", res_adopter.status, res_adopter.detail)
+                calls = [json.loads(line) for line in argv_log.read_text(encoding="utf-8").splitlines()]
+                tree_call = calls[-1]
+                self.assertIn("security/semgrep/fixtures", tree_call)
+                self.assertIn("security/.tools", tree_call)
+            finally:
+                gates.SECURITY = orig_security
+
+
 if __name__ == "__main__":
     unittest.main()
