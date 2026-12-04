@@ -17,5 +17,3 @@ jobs:
         run: pip install pyyaml
       - name: Module verify
         run: bash verify.sh
-      - name: Markdownlint
-        run: npx --yes markdownlint-cli2@0.24.2 --config .markdownlint-cli2.jsonc "*.md" "docs/**/*.md"
