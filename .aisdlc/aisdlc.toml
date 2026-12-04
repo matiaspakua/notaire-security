@@ -1,0 +1,20 @@
+# Minimal AI-SDLC profile for notaire-security: only the plan gate, so the factory can run `aisdlc gate plan`
+# in every repository of a line. Change records live in .aisdlc/changes/.
+[project]
+name = "notaire-security"
+policy = "AGENTS.md"
+level = 1
+base = "origin/main"
+
+[tracker]
+# Factory intents (#NT-4) have no GitHub issue yet; GitHub numbers (#12) also match.
+issue_pattern = '#([A-Z]+-\d+|\d+)'
+
+[spec]
+dir = ".aisdlc/changes"
+sections = ["Why", "What changes", "Acceptance scenarios", "Test plan", "Traceability"]
+
+[[gates]]
+name = "change record complete"
+stage = "plan"
+run = "aisdlc change check"
