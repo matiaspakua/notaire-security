@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Install the local open-source security tools used by security/run_gates.py.
-# Binaries land in security/.tools/ (gitignored). Versions are pinned.
+# Install the local open-source security tools used by run_gates.py (or security/run_gates.py).
+# Binaries land in .tools/ under the notaire-security root (gitignored). Versions are pinned.
 #
-#   bash security/tools/ensure_local_tools.sh
-#   bash security/tools/ensure_local_tools.sh --semgrep
-#   bash security/tools/ensure_local_tools.sh --trivy
+#   bash tools/ensure_local_tools.sh          # standalone (or bash security/tools/ensure_local_tools.sh from adopter)
+#   bash tools/ensure_local_tools.sh --semgrep
+#   bash tools/ensure_local_tools.sh --trivy
 #
 # Semgrep needs the Python venv module (python3-venv). Trivy is the upstream
 # release binary. Re-running the script does not reinstall a tool that is
 # already present at the pinned version.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-TOOLS="$ROOT/security/.tools"
+SEC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TOOLS="$SEC/.tools"
 SEMGREP_VERSION="1.180.0"
 TRIVY_VERSION="0.75.0"
 WANT_SEMGREP=1
@@ -23,7 +23,7 @@ if [ "${1:-}" = "--semgrep" ]; then
 elif [ "${1:-}" = "--trivy" ]; then
   WANT_SEMGREP=0
 elif [ -n "${1:-}" ]; then
-  echo "usage: bash security/tools/ensure_local_tools.sh [--semgrep|--trivy]" >&2
+  echo "usage: bash tools/ensure_local_tools.sh [--semgrep|--trivy] (or bash security/tools/ensure_local_tools.sh from adopter)" >&2
   exit 2
 fi
 

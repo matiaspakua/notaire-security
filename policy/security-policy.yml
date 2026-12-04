@@ -1,5 +1,6 @@
 # Security policy as code (issue #307, CU78).
 # Normative prose lives in docs/CYBERSECURITY-PROGRAM.md (this repository).
+# Tool paths below (security/...) are relative to the adopter checkout (notaire).
 version: 1
 use_case: CU78
 owner: Oficial de Seguridad

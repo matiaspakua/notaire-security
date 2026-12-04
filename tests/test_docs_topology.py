@@ -27,12 +27,19 @@ def _ignored(target: str) -> bool:
 
 
 def _tracked_index() -> tuple[set[str], set[str]]:
-    out = subprocess.run(
-        ["git", "-C", str(SECURITY), "ls-files"],
-        text=True,
-        capture_output=True,
-        check=True,
-    ).stdout.splitlines()
+    if (SECURITY / ".git").exists():
+        out = subprocess.run(
+            ["git", "-C", str(SECURITY), "ls-files"],
+            text=True,
+            capture_output=True,
+            check=True,
+        ).stdout.splitlines()
+    else:
+        out = [
+            p.relative_to(SECURITY).as_posix()
+            for p in SECURITY.rglob("*")
+            if p.is_file() and not any(part in {".git", ".tools", "__pycache__"} for part in p.parts)
+        ]
     files = {line for line in out if line}
     directories: set[str] = set()
     for file in files:

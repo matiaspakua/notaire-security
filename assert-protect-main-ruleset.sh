@@ -8,8 +8,8 @@
 #   - bypass_actors empty
 #
 # USAGE
-#   bash security/assert-protect-main-ruleset.sh
-#   bash security/assert-protect-main-ruleset.sh --repo owner/name
+#   bash assert-protect-main-ruleset.sh          # standalone (or bash security/assert-protect-main-ruleset.sh from adopter)
+#   bash assert-protect-main-ruleset.sh --repo owner/name
 set -euo pipefail
 
 REPO="${PROTECT_MAIN_REPO:-matiaspakua/notaire}"
@@ -97,7 +97,7 @@ for name in "${RETIRED_CHECKS[@]}"; do
 done
 if [ -n "$retired_hit" ]; then
   echo "FAIL: protect-main still requires checks that pull requests no longer report:${retired_hit}" >&2
-  echo "  Apply: bash security/apply-protect-main-ruleset.sh --apply" >&2
+  echo "  Apply: bash apply-protect-main-ruleset.sh --apply (or bash security/apply-protect-main-ruleset.sh --apply from adopter)" >&2
   FAIL=1
 else
   echo "OK retired product-CI checks are not required"
@@ -144,7 +144,7 @@ fi
 
 if [ "$FAIL" -ne 0 ]; then
   echo ""
-  echo "ASSERT FAILED. Apply with: bash security/apply-protect-main-ruleset.sh --apply" >&2
+  echo "ASSERT FAILED. Apply with: bash apply-protect-main-ruleset.sh --apply (or bash security/apply-protect-main-ruleset.sh --apply from adopter)" >&2
   exit 1
 fi
 

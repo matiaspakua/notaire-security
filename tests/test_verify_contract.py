@@ -16,12 +16,19 @@ from _layout import SECURITY
 class VerifyContractTest(unittest.TestCase):
     def test_verify_syntax_checks_every_tracked_shell_script(self):
         verify = (SECURITY / "verify.sh").read_text(encoding="utf-8")
-        tracked_sh = subprocess.run(
-            ["git", "-C", str(SECURITY), "ls-files", "*.sh"],
-            text=True,
-            capture_output=True,
-            check=True,
-        ).stdout.splitlines()
+        if (SECURITY / ".git").exists():
+            tracked_sh = subprocess.run(
+                ["git", "-C", str(SECURITY), "ls-files", "*.sh"],
+                text=True,
+                capture_output=True,
+                check=True,
+            ).stdout.splitlines()
+        else:
+            tracked_sh = sorted(
+                p.relative_to(SECURITY).as_posix()
+                for p in SECURITY.rglob("*.sh")
+                if ".tools" not in p.parts
+            )
         self.assertGreaterEqual(len(tracked_sh), 5)
 
         has_dynamic_sh_check = bool(

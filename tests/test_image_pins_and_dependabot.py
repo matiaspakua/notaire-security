@@ -11,21 +11,22 @@ Asserts:
   docker for /backend-api and /frontend without duplicates
 
 Plain stdlib unittest + PyYAML, consistent with infra/tests/test_prod_compose.py.
-Run with: python3 security/tests/test_image_pins_and_dependabot.py
+Run with: python3 -m unittest tests/test_image_pins_and_dependabot.py (or from adopter: python3 security/tests/test_image_pins_and_dependabot.py)
 """
 
 from __future__ import annotations
 
 import os
 import re
+import sys
 import tomllib
 import unittest
 from pathlib import Path
 
 import yaml
 
-from _layout import ADOPTER_CHECKOUT, REPO_ROOT, SECURITY  # noqa: E402
-REPO_ROOT = REPO_ROOT
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _layout import ADOPTER_CHECKOUT, REPO_ROOT, SECURITY, requires  # noqa: E402
 TESTING_ROOT = (
     Path(os.environ["NOTAIRE_TESTING_ROOT"])
     if os.environ.get("NOTAIRE_TESTING_ROOT")
@@ -151,7 +152,12 @@ def profile_commit_types(path: Path) -> set[str]:
     return set(match.group(1).split("|"))
 
 
-@unittest.skipUnless(ADOPTER_CHECKOUT, "product tree lives in the adopter repository")
+@requires(
+    "docker-compose.prod.yml",
+    "backend-api/Dockerfile",
+    "frontend/Dockerfile",
+    ".github/dependabot.yml",
+)
 class ImagePinsAndDependabotTest(unittest.TestCase):
     """Image pin + Dependabot ecosystem hygiene for issue #1045 / CU78."""
 
@@ -171,6 +177,7 @@ class ImagePinsAndDependabotTest(unittest.TestCase):
                 f"pgadmin must be minor-or-digest pinned (#1045); got {img}",
             )
 
+    @requires("infra/observability/docker-compose.yml")
     def test_infra_stack_has_no_latest_tags(self):
         self.assertTrue(INFRA_COMPOSE.is_file(), INFRA_COMPOSE)
         images = compose_images(INFRA_COMPOSE)
@@ -203,6 +210,7 @@ class ImagePinsAndDependabotTest(unittest.TestCase):
             f"testing database images must be minor-or-digest pinned (#1045, #1191); unpinned={unpinned}",
         )
 
+    @requires("infra/observability/docker-compose.yml")
     def test_sonarqube_channel_tag_is_versioned(self):
         images = compose_images(INFRA_COMPOSE)
         sonar = [img for img in images if img.startswith("sonarqube:")]
@@ -218,6 +226,7 @@ class ImagePinsAndDependabotTest(unittest.TestCase):
                 f"sonarqube must be versioned within community family (#1045); got {img}",
             )
 
+    @requires("infra/observability/docker-compose.yml")
     def test_postgres_images_are_minor_or_digest_pinned(self):
         for path in (ROOT_COMPOSE, PROD_COMPOSE, INFRA_COMPOSE):
             images = [img for img in compose_images(path) if img.startswith("postgres:")]

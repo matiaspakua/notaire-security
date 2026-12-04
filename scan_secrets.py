@@ -10,6 +10,7 @@ Exit status is 1 when any finding remains after the policy allowlist.
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 from dataclasses import dataclass
@@ -17,15 +18,9 @@ from pathlib import Path
 
 import yaml
 
-SECURITY = Path(__file__).resolve().parent
-_PARENT = SECURITY.parent
-REPO_ROOT = (
-    _PARENT
-    if (_PARENT / "docker-compose.yml").exists()
-    or (_PARENT / "docker-compose.prod.yml").exists()
-    else SECURITY
-)
-DEFAULT_POLICY = Path(__file__).resolve().parent / "policy" / "security-policy.yml"
+from adopter_layout import REPO_ROOT, SECURITY
+
+DEFAULT_POLICY = SECURITY / "policy" / "security-policy.yml"
 
 SKIP_DIRS = {
     ".git",
@@ -124,16 +119,20 @@ def _skipped(path: Path) -> bool:
 
 def scan_tree(root: Path, policy: dict) -> list[Finding]:
     findings: list[Finding] = []
-    for path in root.rglob("*"):
-        if not path.is_file() or _skipped(path):
-            continue
-        if path.stat().st_size > MAX_BYTES:
-            continue
-        data = path.read_bytes()
-        if b"\0" in data[:1024]:
-            continue
-        relpath = path.relative_to(root).as_posix()
-        findings.extend(scan_text(data.decode("utf-8", errors="ignore"), relpath, policy))
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        base = Path(dirpath)
+        for name in filenames:
+            path = base / name
+            if path.suffix.lower() in SKIP_SUFFIXES or not path.is_file():
+                continue
+            if path.stat().st_size > MAX_BYTES:
+                continue
+            data = path.read_bytes()
+            if b"\0" in data[:1024]:
+                continue
+            relpath = path.relative_to(root).as_posix()
+            findings.extend(scan_text(data.decode("utf-8", errors="ignore"), relpath, policy))
     return findings
 
 

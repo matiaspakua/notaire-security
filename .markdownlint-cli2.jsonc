@@ -1,0 +1,17 @@
+{
+  // Rules aligned with notaire's .markdownlint-cli2.jsonc so satellite docs
+  // pass both standalone and adopter markdownlint checks.
+  "config": {
+    "default": true,
+    "MD013": false, // line-length — pre-existing docs use long lines/tables
+    "MD024": { "siblings_only": true }, // duplicate-heading — only flag within the same parent section
+    "MD025": { "front_matter_title": "" }, // rule files pair frontmatter title: with a body H1 by convention
+    "MD033": false, // inline-html — some docs embed <div>/<img> intentionally
+    "MD034": false, // no-bare-urls — many docs reference bare URLs
+    "MD041": false, // first-line-heading — some docs open with a note/table
+    "MD059": false, // descriptive-link-text — not enforced historically
+    "MD060": false // table-column-style — pre-existing tables use mixed styles
+  },
+  "globs": ["**/*.md"],
+  "ignores": ["**/node_modules/**", "**/target/**", "**/.next/**", "docs/000-archive/**"]
+}

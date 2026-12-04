@@ -4,15 +4,9 @@ set -euo pipefail
 SEC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SEC"
 
-bash -n apply-protect-main-ruleset.sh
-bash -n assert-protect-main-ruleset.sh
-python3 tests/test_security_standalone.py
-python3 tests/test_protect_main_ruleset.py
-python3 tests/test_dependabot_hygiene.py
-python3 tests/test_image_pins_and_dependabot.py
-python3 tests/test_security_policy.py
-python3 tests/test_security_cases.py
-python3 tests/test_security_gate_surface.py
-python3 tests/test_installation_isolation.py
-python3 tests/test_assessment_currency.py
+mode="$(python3 -c 'import adopter_layout as al; print("adopter: " + str(al.REPO_ROOT) if al.ADOPTER_CHECKOUT else "standalone")')"
+echo "notaire-security verify ($mode)"
+
+find . -path './.tools' -prune -o -type f -name '*.sh' -exec bash -n {} +
+python3 -m unittest discover -s tests -p 'test_*.py'
 python3 scan_secrets.py

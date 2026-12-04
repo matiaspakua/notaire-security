@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The checked-in STRIDE register matches the threat-model markdown (CU78, #2003).
 
-Run with: python3 -m unittest security.tests.test_threat_register
+Run with: python3 -m unittest tests.test_threat_register (or from adopter: python3 -m unittest security.tests.test_threat_register)
 """
 
 from __future__ import annotations

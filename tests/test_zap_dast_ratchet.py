@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ZAP baseline is a blocking gate with a reviewed allowlist (#1738, CU78).
 
-Run with: python3 security/tests/test_zap_dast_ratchet.py
+Run with: python3 -m unittest tests/test_zap_dast_ratchet.py (or from adopter: python3 security/tests/test_zap_dast_ratchet.py)
 """
 
 from __future__ import annotations

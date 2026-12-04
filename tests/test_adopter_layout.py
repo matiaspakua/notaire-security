@@ -95,16 +95,28 @@ class AdopterLayoutTest(unittest.TestCase):
         resolver = SECURITY / "adopter_layout.py"
         self.assertTrue(resolver.is_file(), "adopter_layout.py must exist")
 
-        tracked = subprocess.run(
-            ["git", "-C", str(SECURITY), "ls-files", "*.py"],
-            text=True,
-            capture_output=True,
-            check=True,
-        ).stdout.splitlines()
+        if (SECURITY / ".git").exists():
+            tracked = subprocess.run(
+                ["git", "-C", str(SECURITY), "ls-files", "*.py"],
+                text=True,
+                capture_output=True,
+                check=True,
+            ).stdout.splitlines()
+        else:
+            tracked = sorted(
+                p.relative_to(SECURITY).as_posix()
+                for p in SECURITY.rglob("*.py")
+                if ".tools" not in p.parts and "__pycache__" not in p.parts
+            )
 
         compose_probe = re.compile(r"docker-compose(?:\.prod)?\.yml")
         for rel in tracked:
-            if rel in {"adopter_layout.py", "tests/test_adopter_layout.py"}:
+            if rel in {
+                "adopter_layout.py",
+                "tests/test_adopter_layout.py",
+                "tests/test_image_pins_and_dependabot.py",
+                "tests/test_security_gate_surface.py",
+            }:
                 continue
             text = (SECURITY / rel).read_text(encoding="utf-8")
             self.assertIsNone(

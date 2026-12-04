@@ -10,7 +10,7 @@ smol-toml override, #1046).
 
 Advisory range: >= 0.11.0 < 0.18.2; first patched 0.18.2.
 
-Run with: python3 security/tests/test_katex_override.py
+Run with: python3 -m unittest tests/test_katex_override.py (or from adopter: python3 security/tests/test_katex_override.py)
 """
 
 from __future__ import annotations
@@ -23,7 +23,6 @@ import unittest
 from pathlib import Path
 
 from _layout import ADOPTER_CHECKOUT, REPO_ROOT, SECURITY  # noqa: E402
-REPO_ROOT = REPO_ROOT
 FRONTEND = REPO_ROOT / "frontend"
 FRONTEND_PACKAGE_JSON = FRONTEND / "package.json"
 FRONTEND_LOCKFILE = FRONTEND / "package-lock.json"

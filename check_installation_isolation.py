@@ -6,7 +6,7 @@ are missing or match documented repository defaults (.env.example, JwtTokenServi
 ProductionCredentialsGuard).
 
 Usage:
-  python3 security/check_installation_isolation.py [--env-file PATH]
+  python3 check_installation_isolation.py [--env-file PATH]  # or python3 security/check_installation_isolation.py from adopter
 
 Reads the process environment plus optional ``KEY=VALUE`` lines from ``--env-file``.
 Exit 0 when every check passes; exit 1 on violations.

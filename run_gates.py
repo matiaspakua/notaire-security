@@ -22,14 +22,8 @@ from pathlib import Path
 
 import yaml
 
-SECURITY = Path(__file__).resolve().parent
-_PARENT = SECURITY.parent
-REPO_ROOT = (
-    _PARENT
-    if (_PARENT / "docker-compose.yml").exists()
-    or (_PARENT / "docker-compose.prod.yml").exists()
-    else SECURITY
-)
+from adopter_layout import REPO_ROOT, SECURITY
+
 CATALOG_PATH = SECURITY / "cases" / "catalog.yml"
 POLICY_PATH = SECURITY / "policy" / "security-policy.yml"
 SCANNER_PATH = SECURITY / "scan_secrets.py"
@@ -144,12 +138,20 @@ def _run(command: list[str], cwd: Path, timeout: int) -> subprocess.CompletedPro
     )
 
 
+def _security_rel_prefix(repo: Path) -> str | None:
+    try:
+        rel = SECURITY.resolve().relative_to(repo.resolve()).as_posix()
+    except ValueError:
+        return None
+    return "" if rel == "." else f"{rel}/"
+
+
 def assess_sast(repo: Path, semgrep_bin: str | None) -> CaseResult:
     case = _case("SEC-SAST-01", "sast")
     case["local_tool"] = "semgrep"
     case["ci_tool"] = "semgrep + codeql"
     if not semgrep_bin:
-        return _result(case, "FAIL", "semgrep is not installed; run security/tools/ensure_local_tools.sh")
+        return _result(case, "FAIL", "semgrep is not installed; run tools/ensure_local_tools.sh (or security/tools/ensure_local_tools.sh from adopter)")
     rules = SECURITY / "semgrep" / "notaire.yml"
     fixture = SECURITY / "semgrep" / "fixtures" / "bad"
     codeql = repo / ".github" / "workflows" / "codeql.yml"
@@ -169,6 +171,15 @@ def assess_sast(repo: Path, semgrep_bin: str | None) -> CaseResult:
         return _result(case, "FAIL", "fixture scan did not return JSON")
     if not payload.get("results"):
         return _result(case, "FAIL", "fixture scan found nothing; the rules are not proving a finding")
+    sec_prefix = _security_rel_prefix(repo)
+    exclude_args: list[str] = []
+    if sec_prefix is not None:
+        exclude_args = [
+            "--exclude",
+            f"{sec_prefix}semgrep/fixtures",
+            "--exclude",
+            f"{sec_prefix}.tools",
+        ]
     try:
         clean = _run(
             [
@@ -180,10 +191,7 @@ def assess_sast(repo: Path, semgrep_bin: str | None) -> CaseResult:
                 "off",
                 "--error",
                 "--quiet",
-                "--exclude",
-                "security/semgrep/fixtures",
-                "--exclude",
-                "security/.tools",
+                *exclude_args,
                 ".",
             ],
             repo,
@@ -208,7 +216,9 @@ def assess_sca(repo: Path, trivy_bin: str | None, profile: str = "local") -> Cas
     if profile == "ci":
         return _result(case, "PASS", "CI runs aquasecurity/trivy-action (blocking on CRITICAL/HIGH, SR-13)")
     if not trivy_bin:
-        return _result(case, "FAIL", "trivy is not installed; run security/tools/ensure_local_tools.sh")
+        return _result(case, "FAIL", "trivy is not installed; run tools/ensure_local_tools.sh (or security/tools/ensure_local_tools.sh from adopter)")
+    sec_prefix = _security_rel_prefix(repo)
+    skip_tools = ["--skip-dirs", f"{sec_prefix}.tools"] if sec_prefix is not None else []
     try:
         completed = _run(
             [
@@ -225,8 +235,7 @@ def assess_sca(repo: Path, trivy_bin: str | None, profile: str = "local") -> Cas
                 "--quiet",
                 # Product tree only: ignore local tooling / agent scratch that is
                 # gitignored or not shipped (stale worktrees otherwise fail SEC-SCA-01).
-                "--skip-dirs",
-                "security/.tools",
+                *skip_tools,
                 "--skip-dirs",
                 "reports",
                 "--skip-dirs",
