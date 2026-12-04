@@ -1,6 +1,6 @@
 # Make notaire-security standalone, documented, verified, and agent-ready
 
-Issue: #NT-5 (factory intent NT-5; there is no GitHub issue for it, see Open questions)
+Issue: #NT-5 (factory intent; no GitHub issue number was supplied)
 
 ## Why
 
@@ -59,6 +59,18 @@ measured at the base commits (notaire `f867dde6dccb`, notaire-security `654c7512
 
   The cause is a wrapped line that starts with `#<issue>`. notaire-security has no lint config of its
   own.
+
+## Scope decision
+
+NT-5 remains limited to the notaire-security acceptance criteria. The notaire pre-push gate fails at
+the supplied base; related notaire preflight work is assigned to NT-3/NT-7 in the assessment, and
+missing satellite pre-push declarations are outside this intent. These baseline failures do not
+expand NT-5. Do not skip, weaken, override, or redefine pre-push gates or their declarations. The
+only planned skips are named skips for adopter checks whose optional prerequisite is absent, as in
+scenario 4; they remain reported as skipped, never passed. Product changes remain in
+notaire-security; notaire's preflight and satellite pre-push gate configuration are not write
+targets. In particular, `.github/workflows/ci.yml` is unchanged. Run Markdown lint as a verification
+command only.
 
 ## What changes
 
@@ -135,11 +147,11 @@ and notaire-testing get only the minimal plan-gate profile (see Write set).
    - **What must stay in notaire:** the ADR-024 table.
 
    It follows the shape of NT-4's `infrastructure/AGENTS.md`, so the satellites read alike.
-8. **Lint config and CI.**
-   - `.markdownlint-cli2.jsonc` is a copy of notaire's rules, the same file infrastructure gets in
-     NT-4.
-   - `.github/workflows/ci.yml` gains a markdownlint step (pinned `markdownlint-cli2` version) next to
-     `verify.sh`.
+8. **Markdown lint.**
+   - `.markdownlint-cli2.jsonc` follows notaire's rules, the same configuration infrastructure gets
+     in NT-4.
+   - Run markdownlint as a verification command. Do not add a workflow step or change
+     `.github/workflows/ci.yml`.
 
 No file moves between repositories, and notaire's `security` gitlink is not bumped (see Open questions).
 
@@ -184,6 +196,8 @@ No file moves between repositories, and notaire's `security` gitlink is not bump
 13. WHEN any tracked Markdown file in notaire-security has a relative link, or a `bash`/`sh`/`python3`
     call of a path, outside a fenced block THEN that path exists in notaire-security. This guards
     scenario 1 inside the satellite's own CI, which cannot run notaire's checker.
+14. WHEN the NT-5 diff is reviewed THEN `.github/workflows/ci.yml`, notaire preflight scripts, and
+    satellite pre-push gate declarations are unchanged; no pre-push gate is skipped or weakened.
 
 ## Test plan
 
@@ -207,8 +221,9 @@ notaire-security's `tests/`, run through `verify.sh`.
 | 9 | `test_pruned_walk_matches_rglob_and_skips_skip_dirs` (property: generated trees with files in and under `SKIP_DIRS`, seeded; old walk ≡ new walk; a file under `node_modules/` with a fake key is never reported) | `tests/test_security_policy.py` |
 | 10 | `test_agents_md_states_authority_rules_verify_and_seams`, `test_agents_md_paths_exist` | `tests/test_docs_topology.py` |
 | 11 | `test_readme_module_and_contract_name_the_four_repositories` | same |
-| 12 | markdownlint-cli2 with `.markdownlint-cli2.jsonc` (command gate, and the new CI step) | — |
+| 12 | markdownlint-cli2 with `.markdownlint-cli2.jsonc` (command gate) | — |
 | B4 regression | `test_verify_discovers_every_test_file` above fails at the base (5 files missing) | `tests/test_verify_contract.py` |
+| 14 | Review diff against each repository base; confirm no CI workflow, notaire preflight, or satellite pre-push gate declaration changes, and no pre-push gate is skipped/weakened | command / review |
 
 Gate commands the build keeps green (fenced: they name notaire paths):
 
@@ -218,9 +233,9 @@ bash verify.sh
 npx --no-install markdownlint-cli2 --config .markdownlint-cli2.jsonc "*.md" "docs/**/*.md"
 # notaire: checker (scenario 1) — expect no notaire-security/ line
 cd ../notaire && python3 workspace/sdlc/check-broken-paths.py --repo notaire-security=../notaire-security | grep '^notaire-security/'
-# as-submodule (scenarios 3, 4): copy without .git into the uninitialised gitlink dir, run, then empty it
-rsync -a --exclude .git ../notaire-security/ security/ && bash security/verify.sh; find security -mindepth 1 -delete
-# same with infra/ populated from ../infrastructure (scenario 3), then empty infra/ again
+# as-submodule (scenarios 3, 4): use a disposable notaire-shaped fixture with security/ copied from
+# this checkout; run bash security/verify.sh with and without infra/ in that fixture. Do not use the
+# live security/ gitlink or modify the sibling worktrees.
 # seam (scenario 5): from notaire-security
 NOTAIRE_APP_ROOT=../notaire bash verify.sh
 aisdlc gate plan   # in each of the four repositories
@@ -238,7 +253,7 @@ notaire-security:
 - `tests/test_adopter_layout.py`, `tests/test_verify_contract.py`, `tests/test_docs_topology.py`,
   `tests/test_local_tools_paths.py` (new)
 - `AGENTS.md` (new), `README.md`, `MODULE.md`, `docs/*.md` (7 files)
-- `.markdownlint-cli2.jsonc` (new), `.github/workflows/ci.yml` (markdownlint step)
+- `.markdownlint-cli2.jsonc` (new); `.github/workflows/ci.yml` is explicitly unchanged
 - `.aisdlc/aisdlc.toml`, `.aisdlc/.gitignore`, `.aisdlc/changes/notaire-security-standalone.md` (plan stage)
 
 notaire: `.aisdlc/changes/notaire-security-standalone.md` (this record) only.
