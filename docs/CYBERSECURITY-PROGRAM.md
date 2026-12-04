@@ -13,7 +13,7 @@ Use case: **CU78**. Policy as code: issue **#307**,
 `security/policy/security-policy.yml`. The evidence review dated 2026-11-05
 is [ASSESSMENT-2026-11-05.md](ASSESSMENT-2026-11-05.md) (#2003). Agent
 procedure, kept apart from this product program, is
-[SECURITY-GATES.md](../../300-development/304-ai-sdlc-cloud/SECURITY-GATES.md).
+[SECURITY-GATES.md](https://github.com/matiaspakua/notaire/blob/main/docs/300-development/304-ai-sdlc-cloud/SECURITY-GATES.md).
 
 ## 1. Current protection and exposure
 
@@ -25,14 +25,14 @@ production pentest.
 |------|----------------|------------------------|--------|
 | Identity | Login, JWT, cookie session | BCrypt cost 12, `LoginAttemptService`, JWT signature and expiry, HttpOnly cookie (#1051) | Partial — lockout is shared through the database (SR-01, #1634); no MFA |
 | Authorization | Every `/api/**` call except login/logout | `ROLE_ADMIN` on admin paths and admin writes (#559). `Escribano` resolves to `ROLE_NOTARY`, not admin (#1638). `RoleModuleAuthorizationFilter` enforces module grants (#1683) | Partial — one installation per notary; inside the office, object sharing is accepted (SR-11) |
-| Injection | JPA queries | Parameterized persistence. See [SQL injection prevention](SQL-INJECTION-PREVENTION.md) | Mitigated for known query paths |
+| Injection | JPA queries | Parameterized persistence. See [SQL injection prevention](https://github.com/matiaspakua/notaire/blob/main/docs/200-architecture/206-security/SQL-INJECTION-PREVENTION.md) | Mitigated for known query paths |
 | Secrets | Env and CI | `.env` gitignored, `ProductionCredentialsGuard`, this change's secret scan | Partial — GitHub push protection is an admin setting |
 | Dependencies | Maven, npm, images | Dependabot, Trivy filesystem (fixed CRITICAL/HIGH) and Trivy image (CRITICAL), image pins | Partial — both scans fail the release job (`exit-code: '1'` in `ci.yml`). They do not run on a pull request (#2001) |
 | Privacy | `Person` DNI and email; notarial records | Auth gate, request logs omit query, headers, and body (#1463) | Partial — `Person` reads are audited without PII (SR-08, #1635); other entities opt in |
 | Runtime | Login metrics | Prometheus alerts and Grafana `notaire-auth` | Partial — no general API rate limit (#2010). Issue #280 is closed and was a guide |
 
 Function-level RBAC and module grants are recorded in the
-[auth threat model](THREAT-MODEL-AUTH-AUDIT.md), in SAD §8.1, and in
+[auth threat model](https://github.com/matiaspakua/notaire/blob/main/docs/200-architecture/206-security/THREAT-MODEL-AUTH-AUDIT.md), in SAD §8.1, and in
 `RoleModuleAuthorizationFilter` (#1683). Object-level authorization is not
 built by design: one installation serves one notary and the office shares its
 files (SR-11, ADR-029).
@@ -64,9 +64,9 @@ measured and improved. They are not a certified score.
 
 STRIDE covers security properties. LINDDUN covers privacy of `Person` and
 notarial records. The system model is
-[THREAT-MODEL-SYSTEM.md](THREAT-MODEL-SYSTEM.md). Authentication and the audit
-trail stay in [THREAT-MODEL-AUTH-AUDIT.md](THREAT-MODEL-AUTH-AUDIT.md). The
-diagram is [diagrams/trust-boundaries.puml](diagrams/trust-boundaries.puml).
+[THREAT-MODEL-SYSTEM.md](https://github.com/matiaspakua/notaire/blob/main/docs/200-architecture/206-security/THREAT-MODEL-SYSTEM.md). Authentication and the audit
+trail stay in [THREAT-MODEL-AUTH-AUDIT.md](https://github.com/matiaspakua/notaire/blob/main/docs/200-architecture/206-security/THREAT-MODEL-AUTH-AUDIT.md). The
+diagram is [diagrams/trust-boundaries.puml](https://github.com/matiaspakua/notaire/blob/main/docs/200-architecture/206-security/diagrams/trust-boundaries.puml).
 
 Attack classes named in the guide §2.5.13 (credential abuse, IDOR, injection,
 XSS, cookie theft, session hijacking, upload abuse, denial of service) are
@@ -109,20 +109,21 @@ a written decision adds them.
 | RASP | None | — | Runtime blocking agents are a later production control, not a test |
 | SCA | Trivy fs and image; Dependabot | `ci.yml`, `.github/dependabot.yml` | Commercial SCA was not added beside Trivy |
 | Secrets | `security/scan_secrets.py` fails CI and the local gate | `security/policy/security-policy.yml` | Gitleaks is the reference OSS rule set; the Python gate has no extra action to pin |
-| SAST, local | Semgrep rules in `security/semgrep/notaire.yml` | `python3 security/run_gates.py` | CodeQL stays the deeper CI SAST |
+| SAST, local | Semgrep rules in `semgrep/notaire.yml` | `python3 run_gates.py` (or `security/run_gates.py` in adopter) | CodeQL stays the deeper CI SAST |
 | DAST, local | Unauthenticated baseline | `security/dast_baseline.py` | ZAP stays the tag and Monday CI DAST |
 | Pentest | Rules of engagement only | [SECURITY-TOOLS.md](SECURITY-TOOLS.md) | No standing authorization to attack a shared environment |
 
 ### Local gate before the pull request
 
-The security test schema is `security/cases/catalog.yml`. Each case names a
-local tool and the CI control. `python3 security/run_gates.py --profile local`
+The security test schema is `cases/catalog.yml`. Each case names a
+local tool and the CI control. `python3 run_gates.py --profile local`
+(in the adopter: `security/run_gates.py --profile local`)
 runs the threat-model, secret, Semgrep, and Trivy cases and writes
-`reports/security/latest/index.html`. `bash workspace/sdlc/run_pipeline.sh`
+`reports/security/latest/index.html`. `bash "$NOTAIRE_APP_ROOT/workspace/sdlc/run_pipeline.sh"`
 runs that command before the rest of the pipeline, then runs the DAST baseline
 against the API. The HTML report is also served by the infra service
 `security-reports` at `http://localhost:8890` (#1506). Install the pinned tools with
-`bash security/tools/ensure_local_tools.sh` (the local profile does this
+`bash tools/ensure_local_tools.sh` (in the adopter: `security/tools/ensure_local_tools.sh`; the local profile does this
 itself). Trivy in that local profile and in the release `security` job fails
 on fixed CRITICAL/HIGH. The image scan in `docker-build` fails on CRITICAL.
 Both use `exit-code: '1'` and `ignore-unfixed: true`. The catalog flag
@@ -155,7 +156,7 @@ each `SR-*` row.
 | Stage | Failure mode from the guide | Notaire control |
 |-------|-----------------------------|-----------------|
 | Developer tree | Secret or vulnerable dependency | Secret scan in `security/verify.sh`; Dependabot |
-| Pull request | Broken policy or a skipped local gate | `bash workspace/sdlc/preflight.sh --full`, which runs `security/run_gates.py`. Product workflows do not run on pull_request (#2001) |
+| Pull request | Broken policy or a skipped local gate | `bash "$NOTAIRE_APP_ROOT/workspace/sdlc/preflight.sh" --full`, which runs `security/run_gates.py`. Product workflows do not run on pull_request (#2001) |
 | Build | Vulnerable library or base image | Trivy on the version tag (`ci.yml`); image pin tests locally |
 | Registry | Unsigned image | cosign on CD |
 | Runtime | Login abuse, unavailable API | Prometheus alerts, Grafana |
@@ -198,7 +199,7 @@ The scanner ignores the public AWS documentation key id
 Cloud agents follow the same Sec by Design loop. The steps below are the
 product rule. The agent procedure, including the release-only CI consequence,
 lives in
-[SECURITY-GATES.md](../../300-development/304-ai-sdlc-cloud/SECURITY-GATES.md)
+[SECURITY-GATES.md](https://github.com/matiaspakua/notaire/blob/main/docs/300-development/304-ai-sdlc-cloud/SECURITY-GATES.md)
 and in `.claude/skills/notaire-cybersec/SKILL.md`. That procedure is not a
 second copy of this program.
 
@@ -206,20 +207,20 @@ second copy of this program.
 2. If the diff touches authentication, authorization, personal data, secrets,
    dependencies, or a public endpoint, update the threat model and the `SR-*`
    row in the same change.
-3. Run `bash security/verify.sh` before push.
+3. Run `bash verify.sh` (or `security/verify.sh` in the adopter) before push.
 4. Do not weaken Trivy, CodeQL, the secret scan, or the image-pin tests to
    make a pipeline green.
 5. Leave active testing inside the rules of engagement. Do not add exploit
    procedures to docs or to CI.
 
 The fleet note is in
-[FLEET-ARCHITECTURE.md](../../300-development/304-ai-sdlc-cloud/FLEET-ARCHITECTURE.md).
+[FLEET-ARCHITECTURE.md](https://github.com/matiaspakua/notaire/blob/main/docs/300-development/304-ai-sdlc-cloud/FLEET-ARCHITECTURE.md).
 
 ## 9. Toolchain and open work
 
 Tool choice, including what was rejected, is
 [SECURITY-TOOLS.md](SECURITY-TOOLS.md). OWASP Top 10 mapping is
-[OWASP-TOP10.md](OWASP-TOP10.md). Issue #267 is closed. The mapping is the
+[OWASP-TOP10.md](https://github.com/matiaspakua/notaire/blob/main/docs/200-architecture/206-security/OWASP-TOP10.md). Issue #267 is closed. The mapping is the
 engineering record. It is not a certification.
 
 Open follow-ups from the 2026-11-05 assessment (#2003):
@@ -232,9 +233,7 @@ Open follow-ups from the 2026-11-05 assessment (#2003):
 | #2011 | Decide whether CodeQL findings fail the release |
 | #1640 | MFA for admins and notaries |
 
-Closed issues that this program used to list as open work: #2009 (Threat Dragon model), #2010 (shared API quota), #2007 (LINDDUN for testimony, folio, and submitted documents), #2005 (Referrer-Policy and Permissions-Policy), #2004 (ZAP on version tags), #254 (TLS runbook),
-#267 (Top 10 mapping), #280 (rate-limit guide, not the limiter), #282, #283,
-#309, #1465, #1738. Do not reopen them to point at the rows above.
+Closed issues that this program used to list as open work: #2009 (Threat Dragon model), #2010 (shared API quota), #2007 (LINDDUN for testimony, folio, and submitted documents), #2005 (Referrer-Policy and Permissions-Policy), #2004 (ZAP on version tags), #254 (TLS runbook), #267 (Top 10 mapping), #280 (rate-limit guide, not the limiter), #282, #283, #309, #1465, #1738. Do not reopen them to point at the rows above.
 
 Review cadence is quarterly, owned by the security officer named in the policy
 file.

@@ -8,12 +8,12 @@ registers, the testing tools and where they run after release-only product CI
 words are design status. They are not a claim that an attacker failed.
 
 Agent procedure stays in the AI Factory note
-[SECURITY-GATES.md](../../300-development/304-ai-sdlc-cloud/SECURITY-GATES.md).
+[SECURITY-GATES.md](https://github.com/matiaspakua/notaire/blob/main/docs/300-development/304-ai-sdlc-cloud/SECURITY-GATES.md).
 This file is the product assessment.
 
 ## 1. Architecture and trust boundaries
 
-Four boundaries, matching [diagrams/trust-boundaries.puml](diagrams/trust-boundaries.puml):
+Four boundaries, matching [diagrams/trust-boundaries.puml](https://github.com/matiaspakua/notaire/blob/main/docs/200-architecture/206-security/diagrams/trust-boundaries.puml):
 
 1. **Public internet.** The browser and any API client are untrusted. Headers,
    body, and query are data. `X-Notaire-User` is not an identity.
@@ -51,16 +51,16 @@ There is no Terraform. Container images are pinned and checked by
 ## 2. Threat modeling
 
 Primary method: **STRIDE**, in
-[THREAT-MODEL-AUTH-AUDIT.md](THREAT-MODEL-AUTH-AUDIT.md) (`SR-01`..`SR-10`) and
-[THREAT-MODEL-SYSTEM.md](THREAT-MODEL-SYSTEM.md) (`SR-11`..`SR-16`).
+[THREAT-MODEL-AUTH-AUDIT.md](https://github.com/matiaspakua/notaire/blob/main/docs/200-architecture/206-security/THREAT-MODEL-AUTH-AUDIT.md) (`SR-01`..`SR-10`) and
+[THREAT-MODEL-SYSTEM.md](https://github.com/matiaspakua/notaire/blob/main/docs/200-architecture/206-security/THREAT-MODEL-SYSTEM.md) (`SR-11`..`SR-16`).
 
 Privacy method: **LINDDUN** rows `LD-1`..`LD-9` in the system model. Testimony,
 folio, and submitted documents are LD-7, LD-8, and LD-9 (#2007). This
 assessment does not interpret a statute. Counsel owns that reading. Issue #309
 is closed and is not reopened here.
 
-The id register checked by `security/tests/test_threat_register.py` is
-[threat-model/system.stride.yml](threat-model/system.stride.yml).
+The id register checked by `tests/test_threat_register.py` (`security/tests/test_threat_register.py` in the adopter) is
+[threat-model/system.stride.yml](https://github.com/matiaspakua/notaire/blob/main/docs/200-architecture/206-security/threat-model/system.stride.yml).
 
 ### Tools evaluated for the register
 
@@ -98,7 +98,7 @@ Names only, so a reader can see which control the class hits. No procedure.
 
 ## 3. Security testing inventory
 
-Product GitHub Actions do not run on a branch push (#2001). The security job does not run on pull_request. Day-to-day proof is `bash workspace/sdlc/preflight.sh --full`,
+Product GitHub Actions do not run on a branch push (#2001). The security job does not run on pull_request. Day-to-day proof in the adopter is `bash "$NOTAIRE_APP_ROOT/workspace/sdlc/preflight.sh" --full`,
 whose pre-push hook is the same command. A version tag (`v*` / `notaire-v*`)
 or `workflow_dispatch` runs the product workflows. Release Please on `main`
 dispatches the tag workflows because a `GITHUB_TOKEN` tag push does not start
@@ -165,14 +165,12 @@ the #2003 pull request is an issue.
 | Open, already filed | MFA | #1640 |
 | Owner only | Live `protect-main` ruleset may still require checks that no longer run on a pull request. Desired JSON in git already dropped them | #2001 |
 
-Closed issues this review stopped citing as open work: #254, #267, #280, #282,
-#283, #309, #1465, #1738. #1994 (mobile E2E) is closed and is not part of this
-assessment.
+Closed issues this review stopped citing as open work: #254, #267, #280, #282, #283, #309, #1465, #1738. #1994 (mobile E2E) is closed and is not part of this assessment.
 
 ## What changed in the program because of this review
 
 [CYBERSECURITY-PROGRAM.md](CYBERSECURITY-PROGRAM.md),
 [SECURITY-TOOLS.md](SECURITY-TOOLS.md),
-[THREAT-MODEL-SYSTEM.md](THREAT-MODEL-SYSTEM.md), and
-[OWASP-TOP10.md](OWASP-TOP10.md) now match the rows above. The portfolio
+[THREAT-MODEL-SYSTEM.md](https://github.com/matiaspakua/notaire/blob/main/docs/200-architecture/206-security/THREAT-MODEL-SYSTEM.md), and
+[OWASP-TOP10.md](https://github.com/matiaspakua/notaire/blob/main/docs/200-architecture/206-security/OWASP-TOP10.md) now match the rows above. The portfolio
 explains the same cadence with demo data only.

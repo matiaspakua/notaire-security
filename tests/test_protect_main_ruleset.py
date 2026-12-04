@@ -5,7 +5,7 @@ ruleset — PR-only, no force-push/delete, no durable bot bypass. Required
 status checks that product workflows no longer report on a pull request are
 absent from the desired JSON. Aggregator job names stay for a tag run.
 
-Run with: python3 security/tests/test_protect_main_ruleset.py
+Run with: python3 -m unittest tests/test_protect_main_ruleset.py (or from adopter: python3 security/tests/test_protect_main_ruleset.py)
 """
 from __future__ import annotations
 

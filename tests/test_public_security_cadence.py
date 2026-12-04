@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The public portfolio cadence matches workflow triggers (CU78, #2003).
 
-Run with: python3 -m unittest security.tests.test_public_security_cadence
+Run with: python3 -m unittest tests.test_public_security_cadence (or from adopter: python3 -m unittest security.tests.test_public_security_cadence)
 """
 
 from __future__ import annotations

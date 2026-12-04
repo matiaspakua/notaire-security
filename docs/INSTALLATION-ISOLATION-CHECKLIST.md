@@ -2,7 +2,7 @@
 
 **Use case:** CU-78 · **Issue:** [#1684](https://github.com/matiaspakua/notaire/issues/1684)
 
-Each Notaire installation serves one notary ([ADR-029](../202-ADR/ADR-029-object-level-authorization.md)).
+Each Notaire installation serves one notary ([ADR-029](https://github.com/matiaspakua/notaire/blob/main/docs/200-architecture/202-ADR/ADR-029-object-level-authorization.md)).
 Cross-notary isolation is enforced by **separate deployments** with distinct secrets and data
 stores—not by row-level tenancy in a shared database.
 
@@ -41,5 +41,5 @@ Runtime guards complement the checklist:
 
 ## Tests
 
-- `python3 security/tests/test_installation_isolation.py`
-- Included in `bash security/verify.sh`
+- `python3 tests/test_installation_isolation.py` (`security/tests/test_installation_isolation.py` in the adopter)
+- Included in `bash verify.sh` (`security/verify.sh` in the adopter)

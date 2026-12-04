@@ -13,7 +13,7 @@ vulnerability count from GitHub is not scraped into Grafana.
 | Is the API up? | `up`, `probe_success` | Existing stack alerts |
 | What did a request do? | method, path, status, duration, trace id | `RequestLoggingFilter`, Loki, Tempo |
 | Which control failed in CI? | Secret scan, Semgrep, CodeQL, Trivy artifact, security case report | GitHub Actions artifact `security-case-report` |
-| Which local case failed before the PR? | `reports/security/latest/report.json` | `http://localhost:8890` (infra service `security-reports`) and `python3 security/run_gates.py --profile local` |
+| Which local case failed before the PR? | `reports/security/latest/report.json` | `http://localhost:8890` (infra service `security-reports`) and `python3 run_gates.py --profile local` (`security/run_gates.py` in the adopter) |
 | What did the CI security job decide? | Actions job summary plus artifact `security-case-report` | Security Scan job. A hosted remote copy of the HTML is a later step |
 
 Login statuses emitted by `UserController`: `success`, `bad_credentials`,

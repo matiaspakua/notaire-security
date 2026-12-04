@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Security case catalog, local gates, and the AI SDLC wiring (issue #1500, CU78).
 
-Run with: python3 security/tests/test_security_cases.py
+Run with: python3 -m unittest tests/test_security_cases.py (or from adopter: python3 security/tests/test_security_cases.py)
 """
 
 from __future__ import annotations
@@ -19,7 +19,6 @@ from pathlib import Path
 import yaml
 
 from _layout import ADOPTER_CHECKOUT, REPO_ROOT, SECURITY  # noqa: E402
-REPO_ROOT = REPO_ROOT
 CATALOG = SECURITY /  "cases" / "catalog.yml"
 RUNNER = SECURITY /  "run_gates.py"
 DAST = SECURITY /  "dast_baseline.py"

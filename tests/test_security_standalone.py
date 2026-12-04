@@ -6,7 +6,7 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
-from _layout import ADOPTER_CHECKOUT, SECURITY  # noqa: E402
+from _layout import ADOPTER_CHECKOUT, NOTAIRE_APP_ROOT, REPO_ROOT, SECURITY  # noqa: E402
 
 
 class SecurityStandaloneTest(unittest.TestCase):
@@ -28,9 +28,11 @@ class SecurityStandaloneTest(unittest.TestCase):
 
     def test_layout_detects_standalone_or_adopter(self):
         self.assertTrue(SECURITY.is_dir())
-        # When this file is executed from the product clone, ADOPTER is false.
-        if not (SECURITY.parent / "docker-compose.yml").exists():
-            self.assertFalse(ADOPTER_CHECKOUT)
+        if NOTAIRE_APP_ROOT is not None:
+            self.assertTrue(ADOPTER_CHECKOUT)
+            self.assertEqual(NOTAIRE_APP_ROOT, REPO_ROOT)
+        elif not ADOPTER_CHECKOUT:
+            self.assertEqual(SECURITY, REPO_ROOT)
 
 
 if __name__ == "__main__":

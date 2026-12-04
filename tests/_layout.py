@@ -1,16 +1,19 @@
-"""Resolve security product root vs adopter checkout for guard tests."""
+"""Re-export shim for the single adopter resolver seam (adopter_layout.py)."""
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 TESTS = Path(__file__).resolve().parent
-SECURITY = TESTS.parent
-_PARENT = SECURITY.parent
-REPO_ROOT = (
-    _PARENT
-    if (_PARENT / "docker-compose.yml").exists()
-    or (_PARENT / "docker-compose.prod.yml").exists()
-    else SECURITY
+_SECURITY_DIR = TESTS.parent
+if str(_SECURITY_DIR) not in sys.path:
+    sys.path.insert(0, str(_SECURITY_DIR))
+
+from adopter_layout import (  # noqa: E402, F401
+    ADOPTER_CHECKOUT,
+    NOTAIRE_APP_ROOT,
+    REPO_ROOT,
+    SECURITY,
+    requires,
 )
-ADOPTER_CHECKOUT = REPO_ROOT != SECURITY

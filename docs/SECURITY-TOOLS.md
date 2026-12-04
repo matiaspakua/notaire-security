@@ -3,7 +3,7 @@
 Selection for CU78 / #307, reviewed 2026-11-05 (#2003). The categories are
 the specialization guide §4 (`final_projects_specialization.md`). The bias is
 open source, already operable in this repository, and able to fail
-`bash workspace/sdlc/preflight.sh --full` or a version-tag workflow without a
+`bash "$NOTAIRE_APP_ROOT/workspace/sdlc/preflight.sh" --full` or a version-tag workflow without a
 new vendor account. GitHub product workflows do not run on a pull request
 (#2001).
 
@@ -68,7 +68,7 @@ python3 security/scan_secrets.py
 
 `preflight.sh` runs the local profile with `--skip-dast`. `run_pipeline.sh`
 runs that profile and then the DAST baseline against the stack. The release
-job runs `python3 security/run_gates.py --profile ci`. CodeQL does not run
+job runs `python3 run_gates.py --profile ci` (`security/run_gates.py --profile ci` in the adopter). CodeQL does not run
 locally.
 
 Optional, when Gitleaks is installed locally: run it on the same tree and

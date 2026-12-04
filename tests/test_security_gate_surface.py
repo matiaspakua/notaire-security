@@ -2,18 +2,20 @@
 """Security gates stay enabled locally and in CI, and the report is on the infra hub.
 
 Issue #1506, CU78.
-Run with: python3 security/tests/test_security_gate_surface.py
+Run with: python3 -m unittest tests/test_security_gate_surface.py (or from adopter: python3 security/tests/test_security_gate_surface.py)
 """
 
 from __future__ import annotations
 
 import json
+import sys
 import unittest
 from pathlib import Path
 
 import yaml
 
-from _layout import ADOPTER_CHECKOUT, REPO_ROOT, SECURITY  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _layout import ADOPTER_CHECKOUT, REPO_ROOT, SECURITY, requires  # noqa: E402
 REPO = REPO_ROOT
 CI = REPO / ".github" / "workflows" / "ci.yml"
 CODEQL = REPO / ".github" / "workflows" / "codeql.yml"
@@ -109,7 +111,13 @@ class GatePresenceTest(unittest.TestCase):
         self.assertNotIn("ghp_", rendered)
 
 
-@unittest.skipUnless(ADOPTER_CHECKOUT, "infra report surface lives in the adopter repository")
+@requires(
+    "infra/observability/docker-compose.yml",
+    "infra/observability/dashboard/config.yml",
+    "infra/observability/prometheus/prometheus.yml",
+    "infra/observability/grafana/provisioning/dashboards/notaire-stack-status.json",
+    "infra/observability/security-reports/index.html",
+)
 class InfraReportServiceTest(unittest.TestCase):
     def test_homer_and_compose_publish_the_report_service(self):
         compose = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))

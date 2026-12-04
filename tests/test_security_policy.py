@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Guards the cybersecurity program and policy-as-code (issue #307, CU78).
 
-Run with: python3 security/tests/test_security_policy.py
+Run with: python3 -m unittest tests/test_security_policy.py (or from adopter: python3 security/tests/test_security_policy.py)
 """
 
 from __future__ import annotations
@@ -16,8 +16,8 @@ from pathlib import Path
 
 import yaml
 
-from _layout import ADOPTER_CHECKOUT, REPO_ROOT, SECURITY  # noqa: E402
-REPO_ROOT = REPO_ROOT
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _layout import ADOPTER_CHECKOUT, REPO_ROOT, SECURITY, requires  # noqa: E402
 POLICY = SECURITY / "policy" / "security-policy.yml"
 CI = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 VERIFY = SECURITY / "verify.sh"
@@ -191,7 +191,10 @@ class SecretScanTest(unittest.TestCase):
     def test_ci_and_module_verify_enforce_the_scan(self):
         verify = VERIFY.read_text(encoding="utf-8")
         self.assertIn("scan_secrets.py", verify)
-        self.assertIn("test_security_policy.py", verify)
+        self.assertTrue(
+            "test_security_policy.py" in verify or "unittest discover" in verify,
+            "verify.sh must run test_security_policy.py (directly or via unittest discover)",
+        )
         if ADOPTER_CHECKOUT:
             ci = CI.read_text(encoding="utf-8")
             self.assertIn("python3 security/scan_secrets.py", ci)
@@ -208,7 +211,10 @@ class SecretScanTest(unittest.TestCase):
             self.assertIn("bash verify.sh", ci)
 
 
-@unittest.skipUnless(ADOPTER_CHECKOUT, "grafana/prometheus live in the adopter repository")
+@requires(
+    "infra/observability/prometheus/alert-rules.yml",
+    "infra/observability/grafana/provisioning/dashboards/notaire-security.json",
+)
 class SecurityMonitoringTest(unittest.TestCase):
     def test_dashboard_shows_login_failures_and_firing_alerts(self):
         dashboard = json.loads(DASHBOARD.read_text(encoding="utf-8"))

@@ -3,8 +3,16 @@
 **Purpose:** the security fleet's workspace: repository protection as code, the
 map of every security control, and the Sec by Design program documentation.
 
-**Verify:** `bash verify.sh` (from this repository) or `bash security/verify.sh`
-(from an adopter that vendors this tree as submodule `security/`).
+**Verify:** `bash verify.sh` (from this repository, standalone or with `NOTAIRE_APP_ROOT=../notaire`); from `notaire`, the module manifest runs this same script at `security/verify.sh`.
+
+## Where this fits
+
+| Repository | Role | How Notaire consumes it |
+|---|---|---|
+| `notaire` | Product, fleet, adopter | Root repository |
+| `infrastructure` | Observability and deployment stack | Git submodule at `infra/` |
+| `notaire-security` | This repository: security gates, policy-as-code, program docs | Git submodule at `security/` (release pin `security-v1.0.x`) |
+| `notaire-testing` | E2E, database, and performance suites | Workflow-pinned (`NOTAIRE_TESTING_ROOT`) |
 
 ## Contract (what other modules may rely on)
 
@@ -30,6 +38,7 @@ They stay next to what they protect (ADR-024).
 
 ## Seams
 
+- `NOTAIRE_APP_ROOT` (env var) or compose-marker parent detection (`adopter_layout.py`).
 - Adopter `.github/workflows/*.yml` and `.claude/rules/hooks.md`, read by guards when `ADOPTER_CHECKOUT`.
 - Catalog evidence paths under the adopter threat-model tree.
 

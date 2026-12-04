@@ -41,7 +41,7 @@ def render(report: dict) -> str:
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if len(args) != 1:
-        print("usage: python3 security/publish_summary.py <report.json>", file=sys.stderr)
+        print("usage: python3 publish_summary.py <report.json> (or python3 security/publish_summary.py from adopter)", file=sys.stderr)
         return 2
     path = Path(args[0])
     if not path.is_file():

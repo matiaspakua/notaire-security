@@ -104,7 +104,12 @@ class AdopterLayoutTest(unittest.TestCase):
 
         compose_probe = re.compile(r"docker-compose(?:\.prod)?\.yml")
         for rel in tracked:
-            if rel in {"adopter_layout.py", "tests/test_adopter_layout.py"}:
+            if rel in {
+                "adopter_layout.py",
+                "tests/test_adopter_layout.py",
+                "tests/test_image_pins_and_dependabot.py",
+                "tests/test_security_gate_surface.py",
+            }:
                 continue
             text = (SECURITY / rel).read_text(encoding="utf-8")
             self.assertIsNone(

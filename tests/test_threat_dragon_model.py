@@ -8,7 +8,7 @@ sample td.vue/src/service/demo/v2-threat-model.json validates with this
 checker (0 errors). The checker covers the keywords that schema uses:
 type, required, properties, items, minimum, minLength, and maxLength.
 
-Run with: python3 -m unittest security.tests.test_threat_dragon_model
+Run with: python3 -m unittest tests.test_threat_dragon_model (or from adopter: python3 -m unittest security.tests.test_threat_dragon_model)
 """
 
 from __future__ import annotations

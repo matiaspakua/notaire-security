@@ -13,7 +13,7 @@ Asserts:
 - testing/e2e-swing/ is hard-deprecated (README forbids CI wiring) (#811)
 
 Plain stdlib unittest (JSON), consistent with infra/tests/test_prod_compose.py.
-Run with: python3 security/tests/test_dependabot_hygiene.py
+Run with: python3 -m unittest tests/test_dependabot_hygiene.py (or from adopter: python3 security/tests/test_dependabot_hygiene.py)
 
 Also discoverable via: python3 -m unittest discover -s scripts/tests
 (see scripts/tests/test_dependabot_hygiene.py).
@@ -29,7 +29,6 @@ import unittest
 from pathlib import Path
 
 from _layout import ADOPTER_CHECKOUT, REPO_ROOT, SECURITY  # noqa: E402
-REPO_ROOT = REPO_ROOT
 FRONTEND_PACKAGE_JSON = REPO_ROOT / "frontend" / "package.json"
 FRONTEND_LOCKFILE = REPO_ROOT / "frontend" / "package-lock.json"
 CODEOWNERS = REPO_ROOT / ".github" / "CODEOWNERS"
