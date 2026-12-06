@@ -1,0 +1,102 @@
+{
+  "profile": "local",
+  "use_case": "CU78",
+  "generated_at": "2026-12-06T13:37:44Z",
+  "cases": [
+    {
+      "id": "SEC-TM-01",
+      "family": "threat-model",
+      "status": "PASS",
+      "blocking": true,
+      "tool": "catalog",
+      "ci_tool": "catalog",
+      "detail": "evidence present"
+    },
+    {
+      "id": "SEC-SEC-01",
+      "family": "secrets",
+      "status": "PASS",
+      "blocking": true,
+      "tool": "security/scan_secrets.py",
+      "ci_tool": "security/scan_secrets.py",
+      "detail": "no high-confidence secret"
+    },
+    {
+      "id": "SEC-SAST-01",
+      "family": "sast",
+      "status": "PASS",
+      "blocking": true,
+      "tool": "semgrep",
+      "ci_tool": "semgrep + codeql",
+      "detail": "semgrep clean; CodeQL workflow present"
+    },
+    {
+      "id": "SEC-SCA-01",
+      "family": "sca",
+      "status": "PASS",
+      "blocking": true,
+      "tool": "trivy",
+      "ci_tool": "trivy-action",
+      "detail": "trivy found no fixed CRITICAL/HIGH vulnerabilities"
+    },
+    {
+      "id": "SEC-DAST-01",
+      "family": "dast",
+      "status": "PASS",
+      "blocking": true,
+      "tool": "security/dast_baseline.py",
+      "ci_tool": "zap",
+      "detail": "baseline passed for http://127.0.0.1:8080"
+    },
+    {
+      "id": "SEC-POL-01",
+      "family": "policy",
+      "status": "PASS",
+      "blocking": true,
+      "tool": "catalog",
+      "ci_tool": "catalog",
+      "detail": "evidence present"
+    },
+    {
+      "id": "SEC-SDLC-01",
+      "family": "policy",
+      "status": "PASS",
+      "blocking": true,
+      "tool": "catalog",
+      "ci_tool": "catalog",
+      "detail": "evidence present"
+    },
+    {
+      "id": "SEC-IAC-01",
+      "family": "iac",
+      "status": "PASS",
+      "blocking": false,
+      "tool": "trivy",
+      "ci_tool": "trivy",
+      "detail": "trivy misconfig HIGH=0 CRITICAL=0 (report /workspace/.tools/iac.json)"
+    },
+    {
+      "id": "SEC-SBOM-01",
+      "family": "sbom",
+      "status": "PASS",
+      "blocking": true,
+      "tool": "trivy",
+      "ci_tool": "trivy-cyclonedx",
+      "detail": "CycloneDX components=810 sha_path=/workspace/.tools/sbom.cdx.json"
+    },
+    {
+      "id": "SEC-AUTH-01",
+      "family": "authn",
+      "status": "PASS",
+      "blocking": true,
+      "tool": "security/authn_probe.py",
+      "ci_tool": "junit",
+      "detail": "ANON-PEOPLE=PASS; ANON-USERS=PASS; ANON-AUDIT=PASS; ANON-OBJECT=PASS; CORS-DENY=PASS; CORS-ALLOW=PASS; LOGIN-REJECT=PASS; COOKIE-HTTPONLY=PASS; MFA-SCOPED=SKIP; LOGIN-SESSION=PASS; ROLE-NOTARY=PASS; JWT-REVOKE=PASS; RATE-LIMIT=PASS; HEADERS-FRONTEND=SKIP"
+    }
+  ],
+  "summary": {
+    "pass": 10,
+    "fail": 0,
+    "skip": 0
+  }
+}

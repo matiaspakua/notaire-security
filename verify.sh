@@ -15,4 +15,6 @@ python3 tests/test_security_cases.py
 python3 tests/test_security_gate_surface.py
 python3 tests/test_installation_isolation.py
 python3 tests/test_assessment_currency.py
+python3 tests/test_authn_probe.py
+python3 tests/test_cycle_docs.py
 python3 scan_secrets.py

@@ -11,8 +11,10 @@
 # already present at the pinned version.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-TOOLS="$ROOT/security/.tools"
+# The script lives at <security-repo>/tools/. Tools install next to it, whether
+# this tree is the standalone fleet repo or the notaire submodule at security/.
+SECURITY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TOOLS="$SECURITY_DIR/.tools"
 SEMGREP_VERSION="1.180.0"
 TRIVY_VERSION="0.75.0"
 WANT_SEMGREP=1
