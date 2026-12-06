@@ -275,6 +275,156 @@ def assess_dast(repo: Path, base_url: str | None, skip: bool, profile: str) -> C
     return _result(case, "PASS", f"baseline passed for {base_url}")
 
 
+TRIVY_SKIP_DIRS = (
+    "security/.tools",
+    "reports",
+    ".claude/worktrees",
+    "local-ai",
+    ".opencode",
+)
+
+
+def _trivy_skip_args() -> list[str]:
+    args: list[str] = []
+    for directory in TRIVY_SKIP_DIRS:
+        args.extend(["--skip-dirs", directory])
+    return args
+
+
+def _load_authn():
+    spec = importlib.util.spec_from_file_location("authn_probe", SECURITY / "authn_probe.py")
+    if spec is None or spec.loader is None:
+        raise RuntimeError("authn_probe.py is missing")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["authn_probe"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def assess_iac(repo: Path, trivy_bin: str | None) -> CaseResult:
+    case = _case("SEC-IAC-01", "iac", blocking=False)
+    case["local_tool"] = "trivy"
+    case["ci_tool"] = "trivy"
+    if not trivy_bin:
+        return _result(case, "FAIL", "trivy is not installed; run security/tools/ensure_local_tools.sh")
+    out = SECURITY / ".tools" / "iac.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        completed = _run(
+            [
+                trivy_bin,
+                "fs",
+                ".",
+                "--scanners",
+                "misconfig",
+                "--severity",
+                "HIGH,CRITICAL",
+                "--format",
+                "json",
+                "--quiet",
+                "--exit-code",
+                "0",
+                "-o",
+                str(out),
+                *_trivy_skip_args(),
+            ],
+            repo,
+            900,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return _result(case, "FAIL", f"trivy misconfig failed to start: {error.__class__.__name__}")
+    if completed.returncode != 0:
+        return _result(case, "FAIL", (completed.stderr or completed.stdout or "trivy misconfig failed").strip()[-500:])
+    if not out.is_file():
+        return _result(case, "PASS", "trivy misconfig exited 0 with no report file")
+    try:
+        payload = json.loads(out.read_text(encoding="utf-8") or "{}")
+    except json.JSONDecodeError:
+        return _result(case, "FAIL", "trivy misconfig report is not JSON")
+    counts = {"CRITICAL": 0, "HIGH": 0}
+    for result in payload.get("Results") or []:
+        for finding in result.get("Misconfigurations") or []:
+            severity = str(finding.get("Severity") or "").upper()
+            if severity in counts:
+                counts[severity] += 1
+    return _result(
+        case,
+        "PASS",
+        f"trivy misconfig HIGH={counts['HIGH']} CRITICAL={counts['CRITICAL']} (report {out})",
+    )
+
+
+def assess_sbom(repo: Path, trivy_bin: str | None) -> CaseResult:
+    case = _case("SEC-SBOM-01", "sbom")
+    case["local_tool"] = "trivy"
+    case["ci_tool"] = "trivy-cyclonedx"
+    if not trivy_bin:
+        return _result(case, "FAIL", "trivy is not installed; run security/tools/ensure_local_tools.sh")
+    out = SECURITY / ".tools" / "sbom.cdx.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        completed = _run(
+            [
+                trivy_bin,
+                "fs",
+                ".",
+                "--format",
+                "cyclonedx",
+                "--quiet",
+                "-o",
+                str(out),
+                *_trivy_skip_args(),
+            ],
+            repo,
+            900,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return _result(case, "FAIL", f"trivy sbom failed to start: {error.__class__.__name__}")
+    if completed.returncode != 0:
+        return _result(case, "FAIL", (completed.stderr or completed.stdout or "trivy sbom failed").strip()[-500:])
+    if not out.is_file():
+        return _result(case, "PASS", "trivy sbom exited 0 with no file")
+    try:
+        payload = json.loads(out.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return _result(case, "FAIL", "SBOM is not JSON")
+    components = payload.get("components") or []
+    return _result(case, "PASS", f"CycloneDX components={len(components)} sha_path={out}")
+
+
+def assess_authn(repo: Path, case: dict, base_url: str | None) -> CaseResult:
+    evidence = assess_evidence(repo, case)
+    if evidence.status != "PASS":
+        return evidence
+    if not base_url:
+        return _result(case, "PASS", "control files present; live probe not requested")
+    try:
+        probe = _load_authn()
+    except RuntimeError as error:
+        return _result(case, "FAIL", str(error))
+    rate = os.environ.get("NOTAIRE_PROBE_RATE_MAX")
+    try:
+        rate_max = int(rate) if rate else None
+    except ValueError:
+        return _result(case, "FAIL", "NOTAIRE_PROBE_RATE_MAX is not an integer")
+    try:
+        checks = probe.check_api(
+            base_url,
+            username=os.environ.get("NOTAIRE_PROBE_USER") or None,
+            password=os.environ.get("NOTAIRE_PROBE_PASSWORD") or None,
+            rate_limit_max=rate_max,
+            frontend_url=os.environ.get("NOTAIRE_PROBE_FRONTEND") or None,
+        )
+    except (OSError, TimeoutError) as error:
+        return _result(case, "FAIL", f"live probe failed: {error.__class__.__name__}")
+    failed = [item for item in checks if item.status == "FAIL"]
+    summary = "; ".join(f"{item.id}={item.status}" for item in checks)
+    if failed:
+        detail = "; ".join(f"{item.id}: {item.detail}" for item in failed)
+        return _result(case, "FAIL", detail[:500])
+    return _result(case, "PASS", summary[:500])
+
+
 def run_cases(
     repo: Path,
     *,
@@ -301,6 +451,12 @@ def run_cases(
             results.append(assess_sca(repo, trivy_bin, profile=profile))
         elif family == "dast":
             results.append(assess_dast(repo, base_url, skip_dast, profile))
+        elif family == "iac":
+            results.append(assess_iac(repo, trivy_bin))
+        elif family == "sbom":
+            results.append(assess_sbom(repo, trivy_bin))
+        elif family == "authn":
+            results.append(assess_authn(repo, case, base_url))
         else:
             results.append(_result(case, "FAIL", f"unknown family {family}"))
     return results

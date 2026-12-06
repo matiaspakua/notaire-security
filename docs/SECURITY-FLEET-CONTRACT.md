@@ -21,7 +21,7 @@ documentation.
 | Policy as code | `policy/security-policy.yml` |
 | Semgrep rules + fixtures | `semgrep/` |
 | Secret scan | `scan_secrets.py` |
-| Program / procedure docs | `docs/CYBERSECURITY-PROGRAM.md`, assessment, tools, monitoring, HTTPS-TLS runbook, installation-isolation checklist |
+| Program / procedure docs | `docs/CYBERSECURITY-PROGRAM.md`, `docs/SECURITY-PLAN.md`, `docs/THREAT-MODEL.md` (fleet STRIDE, synced to LikeC4), `docs/ASVS-L2.md`, `docs/OWASP-TOP10.md`, `docs/FINDINGS.md`, assessment, tools, monitoring, HTTPS-TLS, incident response, secret rotation, installation-isolation checklist |
 | Protect-main ruleset helpers | `rulesets/`, `apply-protect-main-ruleset.sh` |
 
 ## How Notaire consumes this product

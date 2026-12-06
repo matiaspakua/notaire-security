@@ -96,3 +96,40 @@ cases:
         must_contain: [security/run_gates.py]
       - path: docs/300-development/304-ai-sdlc-cloud/FLEET-ARCHITECTURE.md
         must_contain: [security/run_gates.py]
+
+  - id: SEC-IAC-01
+    family: iac
+    title: Trivy misconfiguration scan of compose files and Dockerfiles
+    requirement: SR-13
+    local_tool: trivy
+    ci_tool: trivy
+    blocking: false
+
+  - id: SEC-SBOM-01
+    family: sbom
+    title: CycloneDX SBOM from the filesystem scan
+    requirement: SR-13
+    local_tool: trivy
+    ci_tool: trivy-cyclonedx
+    blocking: true
+
+  - id: SEC-AUTH-01
+    family: authn
+    title: JWT revocation, MFA scope, roles, anonymous object access, quota, headers, and CORS
+    requirement: SR-12
+    local_tool: security/authn_probe.py
+    ci_tool: junit
+    blocking: true
+    evidence:
+      - path: backend-api/src/main/java/com/licensis/notaire/config/TokenRevocationService.java
+        must_contain: [revoked]
+      - path: backend-api/src/test/java/com/licensis/notaire/integration/MfaLoginFlowIntegrationTest.java
+        must_contain: [MfaLoginFlowIntegrationTest]
+      - path: backend-api/src/main/java/com/licensis/notaire/security/RoleModuleAuthorizationFilter.java
+        must_contain: [RoleModuleAuthorizationFilter]
+      - path: backend-api/src/main/java/com/licensis/notaire/security/ApiRateLimitFilter.java
+        must_contain: ["429"]
+      - path: backend-api/src/main/java/com/licensis/notaire/config/SecurityAndCorsConfig.java
+        must_contain: [allowedOrigins, allowCredentials]
+      - path: frontend/src/tests/unit/next-config-security-headers.test.ts
+        must_contain: [X-Frame-Options, Referrer-Policy, Permissions-Policy]

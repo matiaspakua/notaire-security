@@ -80,7 +80,7 @@ class CatalogSchemaTest(unittest.TestCase):
                 self.assertTrue(case.get(field) or case.get(field) is False, field)
             self.assertIn(
                 case["family"],
-                {"threat-model", "secrets", "sast", "sca", "dast", "policy"},
+                {"threat-model", "secrets", "sast", "sca", "dast", "policy", "iac", "sbom", "authn"},
             )
         self.assertEqual("semgrep", cases["SEC-SAST-01"]["local_tool"])
         self.assertIn("codeql", cases["SEC-SAST-01"]["ci_tool"])
@@ -266,7 +266,27 @@ def _passing_tools(root: Path) -> dict[str, str]:
         "fi\n"
         "exit 0\n",
     )
-    write_executable(trivy, "#!/bin/sh\nexit 0\n")
+    write_executable(
+        trivy,
+        "#!/bin/sh\n"
+        "out=\n"
+        "prev=\n"
+        'for arg in "$@"; do\n'
+        '  if [ "$prev" = "-o" ]; then out="$arg"; fi\n'
+        "  prev=$arg\n"
+        "done\n"
+        'if [ -n "$out" ]; then\n'
+        '  case "$*" in\n'
+        "    *cyclonedx*)\n"
+        "      printf '%s\\n' '{\"bomFormat\":\"CycloneDX\",\"specVersion\":\"1.5\",\"components\":[]}' > \"$out\"\n"
+        "      ;;\n"
+        "    *)\n"
+        "      printf '%s\\n' '{\"Results\":[]}' > \"$out\"\n"
+        "      ;;\n"
+        "  esac\n"
+        "fi\n"
+        "exit 0\n",
+    )
     return {"semgrep": str(semgrep), "trivy": str(trivy)}
 
 

@@ -11,7 +11,12 @@ scope.
 
 Use case: **CU78**. Policy as code: issue **#307**,
 `security/policy/security-policy.yml`. The evidence review dated 2026-11-05
-is [ASSESSMENT-2026-11-05.md](ASSESSMENT-2026-11-05.md) (#2003). Agent
+is [ASSESSMENT-2026-11-05.md](ASSESSMENT-2026-11-05.md) (#2003).
+The 2026-12-06 cycle is [ASSESSMENT-2026-12-06.md](ASSESSMENT-2026-12-06.md),
+with the plan in [SECURITY-PLAN.md](SECURITY-PLAN.md), the fleet STRIDE model
+in [THREAT-MODEL.md](THREAT-MODEL.md) (aligned to `architecture/likec4`),
+the ASVS Level 2 map in [ASVS-L2.md](ASVS-L2.md), and the register in
+[FINDINGS.md](FINDINGS.md). Agent
 procedure, kept apart from this product program, is
 [SECURITY-GATES.md](../../300-development/304-ai-sdlc-cloud/SECURITY-GATES.md).
 
@@ -23,13 +28,13 @@ production pentest.
 
 | Area | Exposure today | Protection in the tree | Status |
 |------|----------------|------------------------|--------|
-| Identity | Login, JWT, cookie session | BCrypt cost 12, `LoginAttemptService`, JWT signature and expiry, HttpOnly cookie (#1051) | Partial — lockout is shared through the database (SR-01, #1634); no MFA |
+| Identity | Login, JWT, cookie session, TOTP | BCrypt cost 12, `LoginAttemptService`, JWT signature, expiry, and logout revocation, HttpOnly cookie (#1051), TOTP (ADR-032, SR-17) | Partial — lockout is shared through the database (SR-01, #1634). A confirmed enrolment is challenged. `notaire.mfa.policy` defaults to OPTIONAL, so ADMIN and NOTARY are not required to enrol until an operator sets ENFORCE (#1640) |
 | Authorization | Every `/api/**` call except login/logout | `ROLE_ADMIN` on admin paths and admin writes (#559). `Escribano` resolves to `ROLE_NOTARY`, not admin (#1638). `RoleModuleAuthorizationFilter` enforces module grants (#1683) | Partial — one installation per notary; inside the office, object sharing is accepted (SR-11) |
 | Injection | JPA queries | Parameterized persistence. See [SQL injection prevention](SQL-INJECTION-PREVENTION.md) | Mitigated for known query paths |
 | Secrets | Env and CI | `.env` gitignored, `ProductionCredentialsGuard`, this change's secret scan | Partial — GitHub push protection is an admin setting |
 | Dependencies | Maven, npm, images | Dependabot, Trivy filesystem (fixed CRITICAL/HIGH) and Trivy image (CRITICAL), image pins | Partial — both scans fail the release job (`exit-code: '1'` in `ci.yml`). They do not run on a pull request (#2001) |
 | Privacy | `Person` DNI and email; notarial records | Auth gate, request logs omit query, headers, and body (#1463) | Partial — `Person` reads are audited without PII (SR-08, #1635); other entities opt in |
-| Runtime | Login metrics | Prometheus alerts and Grafana `notaire-auth` | Partial — no general API rate limit (#2010). Issue #280 is closed and was a guide |
+| Runtime | Login metrics and the shared API quota | Prometheus alerts, Grafana `notaire-auth`, and `api_rate_windows` (2000 requests / 60 seconds, #2010 closed) | Partial — lockout of a known username stays a separate control (SR-05) |
 
 Function-level RBAC and module grants are recorded in the
 [auth threat model](THREAT-MODEL-AUTH-AUDIT.md), in SAD §8.1, and in
@@ -167,7 +172,7 @@ each `SR-*` row.
 | Build | Policy as code | `security-policy.yml` enforced by tests and CI | FindSecBugs only if CodeQL leaves a repeated Java gap |
 | Test | ZAP baseline | Version tag and the Monday workflow fail on non-allowlisted alerts (#1738, #2004) | Authenticated ZAP stays a later decision |
 | Production | Runtime scan, CIS, compliance packs | Not claimed | Falco is the OSS candidate from the guide §4.9. Statute mapping is counsel, not this table |
-| Production | Access control | Function-level RBAC and module grants (#1683) | Object-level sharing inside one office stays accepted (SR-11). General rate limit is #2010 |
+| Production | Access control | Function-level RBAC and module grants (#1683). Shared API quota (#2010, closed) | Object-level sharing inside one office stays accepted (SR-11) |
 | Production | Alerts and review | Login alerts, local Alertmanager | External paging is an owner decision (#1465) |
 
 ## 6. Operations, monitoring, and the dashboard
