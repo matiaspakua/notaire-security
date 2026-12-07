@@ -23,7 +23,7 @@ dated assessment, not in this table.
 | 3.2.3 | Browser session tokens only in secured cookies or session storage | Partial | HttpOnly cookie. Login JSON still returns a bearer token (SR-12) |
 | 3.2.4 | Session tokens from an approved algorithm | Met | `JwtTokenService` signs with the JJWT HMAC key. Secret length at least 32 bytes. The insecure default is refused at startup |
 | 3.3.1 | Logout and expiry invalidate the session token | Met | `TokenRevocationService` persists `revoked_tokens`. `JwtAuthenticationFilter` rejects a revoked token. Probe check `JWT-REVOKE` |
-| 3.3.2 | L2 re-authentication: 12 hours or 30 minutes idle | Gap | `jwt.expiration-ms` default 86400000 (24 hours). Cookie `max-age` default 86400 seconds. No idle timeout |
+| 3.3.2 | L2 re-authentication: 12 hours or 30 minutes idle | Met | `jwt.expiration-ms` default 43200000 (12 hours). Cookie `max-age` default 43200 seconds. No idle timeout. The 12 hour absolute lifetime meets this clause (#2547) |
 | 3.3.4 | User can list and end other sessions | Gap | Logout revokes only the presented token |
 | 3.4.1 | Cookie `Secure` | Partial | `auth.cookie.secure` defaults false. `docker-compose.prod.yml` defaults `COOKIE_SECURE` to true. `application-https.properties` sets it true |
 | 3.4.2 | Cookie `HttpOnly` | Met | `AuthCookieService` sets `httpOnly(true)`. Probe check `COOKIE-HTTPONLY` |

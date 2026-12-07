@@ -1,6 +1,6 @@
 # notaire-security
 
-**Release pin:** `security-v1.0.3` — Notaire consumes this tag (or the matching commit SHA).
+**Release pin:** `security-v1.0.4` — Notaire consumes this tag (or the matching commit SHA).
 
 Cybersecurity fleet for [Notaire](https://github.com/matiaspakua/notaire):
 gates, policy-as-code, Semgrep, secret scan, repository-protection helpers, and
