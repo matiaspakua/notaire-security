@@ -42,6 +42,18 @@ class CycleDocsTest(unittest.TestCase):
         self.assertNotIn("no MFA", program)
         self.assertNotIn("no general API rate limit", program)
 
+    def test_session_docs_record_the_twelve_hour_absolute_lifetime(self):
+        asvs = (DOCS / "ASVS-L2.md").read_text(encoding="utf-8")
+        findings = (DOCS / "FINDINGS.md").read_text(encoding="utf-8")
+        owasp = (DOCS / "OWASP-TOP10.md").read_text(encoding="utf-8")
+        for name, text in (("ASVS-L2.md", asvs), ("FINDINGS.md", findings)):
+            self.assertIn("43200000", text, name)
+            self.assertIn("43200 seconds", text, name)
+            self.assertNotIn("86400", text, name)
+        self.assertIn("12 hours", owasp)
+        self.assertNotIn("24 hours", owasp)
+        self.assertIn("No idle timeout", asvs)
+
 
 if __name__ == "__main__":
     unittest.main()
