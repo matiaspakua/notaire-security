@@ -12,6 +12,8 @@ python3 tests/test_dependabot_hygiene.py
 python3 tests/test_image_pins_and_dependabot.py
 python3 tests/test_security_policy.py
 python3 tests/test_security_cases.py
+python3 tests/test_ensure_local_tools.py
+python3 tests/test_semgrep_closed_in.py
 python3 tests/test_security_gate_surface.py
 python3 tests/test_installation_isolation.py
 python3 tests/test_assessment_currency.py
