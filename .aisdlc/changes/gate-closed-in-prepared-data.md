@@ -71,9 +71,10 @@ Invariants (rule 4):
 
 #2611 / NOTA-1 → scenarios 1–6 above (serve notaire scenarios 1, 6, 9, 10 and 12) → tests in the
 table → commit on branch `factory/NOTA-1` of notaire-security → its pull request, merged first
-and with a merge commit (never squashed or rebased) → notaire's `security` pointer and the pins in
-notaire's `AGENTS.md` and `MULTI-TEAM-CONTRACT.md` set to that commit's SHA (tag `security-v1.0.5`
-named, created by the Owner after merge) → `CHANGELOG.md` entry.
+and with a merge commit (never squashed or rebased) → in this line the changed files are copied into
+`notaire/security/` (not recorded by git) → a person's follow-up commit on notaire's branch sets
+notaire's `security` pointer and the pins in its `AGENTS.md` and `MULTI-TEAM-CONTRACT.md` to that
+commit's SHA (tag `security-v1.0.5` named, created by the Owner after merge) → `CHANGELOG.md` entry.
 
 ## Write set
 
