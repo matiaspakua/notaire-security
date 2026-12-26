@@ -31,8 +31,14 @@ verify.sh             module verify
 
 ```bash
 pip install pyyaml
+bash tools/ensure_local_tools.sh
+bash tools/ensure_local_tools.sh --db
 bash verify.sh
 ```
+
+`--db` downloads the Trivy vulnerability DB and Java DB into `.tools/trivy-cache`.
+The local gates read that prepared cache only (`--skip-db-update --offline-scan`).
+
 
 Against an adopter checkout (submodule layout):
 

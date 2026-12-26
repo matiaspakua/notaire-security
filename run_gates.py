@@ -16,6 +16,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -34,7 +35,86 @@ CATALOG_PATH = SECURITY / "cases" / "catalog.yml"
 POLICY_PATH = SECURITY / "policy" / "security-policy.yml"
 SCANNER_PATH = SECURITY / "scan_secrets.py"
 DEFAULT_REPORT = REPO_ROOT / "reports" / "security" / "latest"
+PREP_CMD = "security/tools/ensure_local_tools.sh"
+TRIVY_CACHE = SECURITY / ".tools" / "trivy-cache"
 SEMGREP_ENV = {"SEMGREP_SEND_METRICS": "off"}
+
+
+def _tmpdir() -> Path:
+    return Path(os.environ.get("TMPDIR") or tempfile.gettempdir())
+
+
+def _certifi_file() -> str:
+    venv_lib = SECURITY / ".tools" / "venv" / "lib"
+    if venv_lib.is_dir():
+        for pem in sorted(venv_lib.glob("python*/site-packages/certifi/cacert.pem")):
+            if pem.is_file():
+                return str(pem)
+    try:
+        import certifi
+    except ImportError:
+        certifi = None
+    if certifi is not None:
+        where = certifi.where()
+        if Path(where).is_file():
+            return where
+    for candidate in (Path("/etc/ssl/cert.pem"), Path("/etc/ssl/certs/ca-certificates.crt")):
+        if candidate.is_file():
+            return str(candidate)
+    return ""
+
+
+def refresh_semgrep_env() -> dict[str, str]:
+    root = _tmpdir()
+    root.mkdir(parents=True, exist_ok=True)
+    settings = root / "semgrep-settings.yml"
+    if not settings.is_file():
+        settings.write_text("{}\n", encoding="utf-8")
+    env = {
+        "SEMGREP_SEND_METRICS": "off",
+        "SEMGREP_ENABLE_VERSION_CHECK": "0",
+        "SEMGREP_SETTINGS_FILE": str(settings),
+        "SEMGREP_LOG_FILE": str(root / "semgrep.log"),
+        "SEMGREP_VERSION_CACHE_PATH": str(root / "semgrep-version-cache"),
+    }
+    cert = _certifi_file()
+    if cert:
+        env["SSL_CERT_FILE"] = cert
+        env["REQUESTS_CA_BUNDLE"] = cert
+    SEMGREP_ENV.clear()
+    SEMGREP_ENV.update(env)
+    return SEMGREP_ENV
+
+
+def _trivy_offline_args() -> list[str]:
+    return [
+        "--cache-dir",
+        str(TRIVY_CACHE),
+        "--skip-db-update",
+        "--skip-java-db-update",
+        "--offline-scan",
+    ]
+
+
+def _trivy_db_problem() -> str | None:
+    db_meta = TRIVY_CACHE / "db" / "metadata.json"
+    java_meta = TRIVY_CACHE / "java-db" / "metadata.json"
+    if not db_meta.is_file():
+        return f"Trivy vulnerability DB is missing; run {PREP_CMD} --db"
+    if not java_meta.is_file():
+        return f"Trivy Java DB is missing; run {PREP_CMD} --db"
+    return None
+
+
+def _trivy_db_date() -> str:
+    meta = TRIVY_CACHE / "db" / "metadata.json"
+    if not meta.is_file():
+        return ""
+    try:
+        payload = json.loads(meta.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return ""
+    return str(payload.get("UpdatedAt") or payload.get("updated_at") or "")
 
 
 @dataclass
@@ -132,7 +212,7 @@ def os_access(path: Path) -> bool:
 
 def _run(command: list[str], cwd: Path, timeout: int) -> subprocess.CompletedProcess[str]:
     env = dict(os.environ)
-    env.update(SEMGREP_ENV)
+    env.update(refresh_semgrep_env())
     return subprocess.run(
         command,
         cwd=cwd,
@@ -149,7 +229,8 @@ def assess_sast(repo: Path, semgrep_bin: str | None) -> CaseResult:
     case["local_tool"] = "semgrep"
     case["ci_tool"] = "semgrep + codeql"
     if not semgrep_bin:
-        return _result(case, "FAIL", "semgrep is not installed; run security/tools/ensure_local_tools.sh")
+        return _result(case, "FAIL", f"semgrep is not installed; run {PREP_CMD}")
+    refresh_semgrep_env()
     rules = SECURITY / "semgrep" / "notaire.yml"
     fixture = SECURITY / "semgrep" / "fixtures" / "bad"
     codeql = repo / ".github" / "workflows" / "codeql.yml"
@@ -203,12 +284,15 @@ def assess_sca(repo: Path, trivy_bin: str | None, profile: str = "local") -> Cas
     case["ci_tool"] = "trivy-action"
     workflow = repo / ".github" / "workflows" / "ci.yml"
     text = workflow.read_text(encoding="utf-8") if workflow.is_file() else ""
-    if "aquasecurity/trivy-action" not in text:
+    # The product tree must run trivy-action. The standalone security repo's own
+    # ci.yml only runs verify.sh; scanning that tree is still a valid local SCA.
+    if repo.resolve() != SECURITY.resolve() and "aquasecurity/trivy-action" not in text:
         return _result(case, "FAIL", "ci.yml does not run trivy-action")
     if profile == "ci":
         return _result(case, "PASS", "CI runs aquasecurity/trivy-action (blocking on CRITICAL/HIGH, SR-13)")
     if not trivy_bin:
-        return _result(case, "FAIL", "trivy is not installed; run security/tools/ensure_local_tools.sh")
+        return _result(case, "FAIL", f"trivy is not installed; run {PREP_CMD}")
+    db_date = _trivy_db_date()
     try:
         completed = _run(
             [
@@ -223,6 +307,7 @@ def assess_sca(repo: Path, trivy_bin: str | None, profile: str = "local") -> Cas
                 "--exit-code",
                 "1",
                 "--quiet",
+                *_trivy_offline_args(),
                 # Product tree only: ignore local tooling / agent scratch that is
                 # gitignored or not shipped (stale worktrees otherwise fail SEC-SCA-01).
                 "--skip-dirs",
@@ -241,9 +326,14 @@ def assess_sca(repo: Path, trivy_bin: str | None, profile: str = "local") -> Cas
         )
     except (OSError, subprocess.TimeoutExpired) as error:
         return _result(case, "FAIL", f"trivy failed to start: {error.__class__.__name__}")
+    missing = _trivy_db_problem()
+    if missing:
+        return _result(case, "FAIL", missing)
+    date_note = f" vulnerability data UpdatedAt {db_date}" if db_date else ""
     if completed.returncode != 0:
-        return _result(case, "FAIL", (completed.stderr or completed.stdout or "trivy failed").strip()[-500:])
-    return _result(case, "PASS", "trivy found no fixed CRITICAL/HIGH vulnerabilities")
+        tail = (completed.stderr or completed.stdout or "trivy failed").strip()[-500:]
+        return _result(case, "FAIL", f"{tail}{date_note}".strip())
+    return _result(case, "PASS", f"trivy found no fixed CRITICAL/HIGH vulnerabilities;{date_note}".rstrip(";"))
 
 
 def assess_dast(repo: Path, base_url: str | None, skip: bool, profile: str) -> CaseResult:
@@ -306,7 +396,10 @@ def assess_iac(repo: Path, trivy_bin: str | None) -> CaseResult:
     case["local_tool"] = "trivy"
     case["ci_tool"] = "trivy"
     if not trivy_bin:
-        return _result(case, "FAIL", "trivy is not installed; run security/tools/ensure_local_tools.sh")
+        return _result(case, "FAIL", f"trivy is not installed; run {PREP_CMD}")
+    missing = _trivy_db_problem()
+    if missing:
+        return _result(case, "FAIL", missing)
     out = SECURITY / ".tools" / "iac.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -326,6 +419,7 @@ def assess_iac(repo: Path, trivy_bin: str | None) -> CaseResult:
                 "0",
                 "-o",
                 str(out),
+                *_trivy_offline_args(),
                 *_trivy_skip_args(),
             ],
             repo,
@@ -359,7 +453,10 @@ def assess_sbom(repo: Path, trivy_bin: str | None) -> CaseResult:
     case["local_tool"] = "trivy"
     case["ci_tool"] = "trivy-cyclonedx"
     if not trivy_bin:
-        return _result(case, "FAIL", "trivy is not installed; run security/tools/ensure_local_tools.sh")
+        return _result(case, "FAIL", f"trivy is not installed; run {PREP_CMD}")
+    missing = _trivy_db_problem()
+    if missing:
+        return _result(case, "FAIL", missing)
     out = SECURITY / ".tools" / "sbom.cdx.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -373,6 +470,7 @@ def assess_sbom(repo: Path, trivy_bin: str | None) -> CaseResult:
                 "--quiet",
                 "-o",
                 str(out),
+                *_trivy_offline_args(),
                 *_trivy_skip_args(),
             ],
             repo,
