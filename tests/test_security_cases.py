@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import stat
 import sys
 import tempfile
@@ -299,6 +300,303 @@ class RealSemgrepTest(unittest.TestCase):
             self.skipTest("semgrep is not installed; the CI security job installs it")
         result = gates.assess_sast(REPO_ROOT, binary)
         self.assertEqual("PASS", result.status, result.detail)
+
+
+CI_TRIVY = (
+    "name: ci\n"
+    "jobs:\n"
+    "  scan:\n"
+    "    steps:\n"
+    "      - uses: aquasecurity/trivy-action@0.28.0\n"
+)
+CODEQL_WORKFLOW = (
+    "name: codeql\n"
+    "jobs:\n"
+    "  analyze:\n"
+    "    steps:\n"
+    "      - uses: github/codeql-action/analyze@v3\n"
+)
+PREP = "security/tools/ensure_local_tools.sh"
+def _trivy_cache() -> Path:
+    for candidate in (
+        SECURITY / ".tools" / "trivy-cache",
+        REPO_ROOT / "security" / ".tools" / "trivy-cache",
+        SECURITY.parent / "notaire" / "security" / ".tools" / "trivy-cache",
+    ):
+        if candidate.exists():
+            return candidate
+    return SECURITY / ".tools" / "trivy-cache"
+
+
+TRIVY_CACHE = _trivy_cache()
+TRIVY_DB_META = TRIVY_CACHE / "db" / "metadata.json"
+
+
+def _product_repo(root: Path) -> Path:
+    workflows = root / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "ci.yml").write_text(CI_TRIVY, encoding="utf-8")
+    (workflows / "codeql.yml").write_text(CODEQL_WORKFLOW, encoding="utf-8")
+    (root / "README.md").write_text("clean\n", encoding="utf-8")
+    return root
+
+
+def _offline_env() -> dict[str, str]:
+    env = dict(os.environ)
+    env["HTTPS_PROXY"] = "http://127.0.0.1:9"
+    env["HTTP_PROXY"] = "http://127.0.0.1:9"
+    env["https_proxy"] = "http://127.0.0.1:9"
+    env["http_proxy"] = "http://127.0.0.1:9"
+    return env
+
+
+def _with_env(env: dict[str, str]):
+    previous = {key: os.environ.get(key) for key in env}
+
+    class _Guard:
+        def __enter__(self):
+            os.environ.update(env)
+            return self
+
+        def __exit__(self, *exc):
+            for key, value in previous.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
+    return _Guard()
+
+
+def _tool_candidates(*relative: str) -> list[Path]:
+    roots = [SECURITY, REPO_ROOT / "security", SECURITY.parent / "notaire" / "security"]
+    return [root.joinpath(*relative) for root in roots]
+
+
+def _resolve_trivy(gates) -> str | None:
+    found = gates.resolve_trivy(REPO_ROOT)
+    if found:
+        return found
+    for candidate in _tool_candidates(".tools", "bin", "trivy"):
+        if candidate.is_file():
+            return str(candidate)
+    return None
+
+
+def _resolve_semgrep(gates) -> str | None:
+    found = gates.resolve_semgrep(REPO_ROOT)
+    if found:
+        return found
+    for candidate in _tool_candidates(".tools", "venv", "bin", "semgrep"):
+        if candidate.is_file():
+            return str(candidate)
+    return None
+
+
+class ClosedInSecurityCaseTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.gates = load_module(RUNNER, "run_gates_closed_in_cases")
+
+    def test_sca_downloads_db_each_run(self):
+        source = RUNNER.read_text(encoding="utf-8")
+        self.assertTrue("--skip-db-update" in source, "SCA still downloads the Trivy DB each run")
+        self.assertTrue("--skip-java-db-update" in source, "SCA still downloads the Trivy Java DB each run")
+        self.assertTrue("--offline-scan" in source, "SCA is not an offline scan")
+        self.assertTrue("trivy-cache" in source, "SCA does not use the prepared trivy-cache")
+        recorded: list[list[str]] = []
+        original = self.gates._run
+
+        def capture(command, cwd, timeout):
+            recorded.append(list(command))
+            return original(command, cwd, timeout)
+
+        self.gates._run = capture
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                root = _product_repo(Path(tmp))
+                trivy = Path(tmp) / "trivy"
+                write_executable(trivy, "#!/bin/sh\nexit 0\n")
+                self.gates.assess_sca(root, str(trivy), profile="local")
+                self.gates.assess_iac(root, str(trivy))
+        finally:
+            self.gates._run = original
+        self.assertTrue(recorded, "Trivy was not invoked")
+        for command in recorded:
+            joined = " ".join(command)
+            self.assertIn("--cache-dir", command, joined)
+            self.assertIn("--skip-db-update", command, joined)
+            self.assertIn("--skip-java-db-update", command, joined)
+            self.assertIn("--offline-scan", command, joined)
+
+    def test_missing_trivy_db_names_it_and_prep_command(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _product_repo(Path(tmp))
+            trivy = Path(tmp) / "trivy"
+            write_executable(trivy, "#!/bin/sh\nexit 0\n")
+            hidden = None
+            if TRIVY_CACHE.exists():
+                hidden = TRIVY_CACHE.with_name("trivy-cache.red-hidden")
+                TRIVY_CACHE.rename(hidden)
+            try:
+                result = self.gates.assess_sca(root, str(trivy), profile="local")
+            finally:
+                if hidden is not None:
+                    hidden.rename(TRIVY_CACHE)
+        self.assertEqual("FAIL", result.status, result.detail)
+        self.assertIn("DB", result.detail.upper() + result.detail)
+        self.assertTrue(
+            "vulnerability" in result.detail.lower() or "trivy" in result.detail.lower() or "db" in result.detail.lower(),
+            result.detail,
+        )
+        self.assertIn("ensure_local_tools.sh", result.detail)
+
+    def test_missing_scanner_names_prep_command(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _product_repo(Path(tmp))
+            sast = self.gates.assess_sast(root, None)
+            sca = self.gates.assess_sca(root, None, profile="local")
+        self.assertEqual("FAIL", sast.status, sast.detail)
+        self.assertEqual("FAIL", sca.status, sca.detail)
+        self.assertIn("ensure_local_tools.sh", sast.detail)
+        self.assertIn("ensure_local_tools.sh", sca.detail)
+        self.assertNotEqual("PASS", sast.status)
+        self.assertNotEqual("SKIP", sast.status)
+        self.assertNotEqual("SKIP", sca.status)
+
+    def test_missing_tool_or_data_is_never_a_pass(self):
+        cases = []
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _product_repo(Path(tmp))
+            trivy = Path(tmp) / "trivy"
+            write_executable(trivy, "#!/bin/sh\nexit 0\n")
+            semgrep = Path(tmp) / "semgrep"
+            write_executable(
+                semgrep,
+                "#!/bin/sh\n"
+                'if echo "$*" | grep -q "fixtures/bad"; then\n'
+                '  printf \'%s\\n\' \'{"results":[{"check_id":"x"}]}\'\n'
+                "  exit 1\n"
+                "fi\n"
+                "exit 0\n",
+            )
+            for tool in (None, str(semgrep)):
+                result = self.gates.assess_sast(root, tool)
+                cases.append(("sast", tool is not None, result))
+            hidden = None
+            if TRIVY_CACHE.exists():
+                hidden = TRIVY_CACHE.with_name("trivy-cache.red-hidden")
+                TRIVY_CACHE.rename(hidden)
+            try:
+                for tool in (None, str(trivy)):
+                    cases.append(("sca", tool is not None, self.gates.assess_sca(root, tool)))
+                    cases.append(("iac", tool is not None, self.gates.assess_iac(root, tool)))
+            finally:
+                if hidden is not None:
+                    hidden.rename(TRIVY_CACHE)
+        for family, present, result in cases:
+            if not present:
+                self.assertEqual("FAIL", result.status, f"{family} missing tool: {result.detail}")
+                self.assertIn("ensure_local_tools.sh", result.detail)
+            elif family in {"sca", "iac"}:
+                self.assertEqual("FAIL", result.status, f"{family} missing DB must fail: {result.detail}")
+                self.assertNotEqual("PASS", result.status)
+                self.assertNotEqual("SKIP", result.status)
+
+    def test_planted_semgrep_finding_fails_sast_offline(self):
+        binary = _resolve_semgrep(self.gates)
+        if binary is None:
+            self.fail("semgrep is not installed; run security/tools/ensure_local_tools.sh")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _product_repo(Path(tmp))
+            (root / "LoggedPassword.java").write_text(
+                "class LoggedPassword { void m(org.slf4j.Logger log, User u) { log.info(u.getPassword()); } }\n"
+                "class User { String getPassword() { return \"x\"; } }\n",
+                encoding="utf-8",
+            )
+            plain = self.gates.assess_sast(root, binary)
+            with _with_env(_offline_env()):
+                closed = self.gates.assess_sast(root, binary)
+        self.assertEqual("FAIL", plain.status, plain.detail)
+        self.assertEqual(plain.status, closed.status, (plain.detail, closed.detail))
+
+    def test_planted_secret_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "notes.txt").write_text("token=" + planted_github_token() + "\n", encoding="utf-8")
+            plain = self.gates.assess_secrets(root)
+            with _with_env(_offline_env()):
+                closed = self.gates.assess_secrets(root)
+        self.assertEqual("FAIL", plain.status, plain.detail)
+        self.assertEqual(plain.status, closed.status)
+        self.assertNotIn(planted_github_token(), plain.detail)
+
+    def test_tomcat_11_0_26_fails_sca_with_prepared_db(self):
+        if not TRIVY_DB_META.is_file():
+            self.skipTest("Trivy DB is absent; not run, never passed")
+        binary = _resolve_trivy(self.gates)
+        if binary is None:
+            self.fail("trivy is not installed; run security/tools/ensure_local_tools.sh")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _product_repo(Path(tmp))
+            (root / "pom.xml").write_text(
+                """<project>
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>example</groupId>
+  <artifactId>planted</artifactId>
+  <version>1</version>
+  <dependencies>
+    <dependency>
+      <groupId>org.apache.tomcat.embed</groupId>
+      <artifactId>tomcat-embed-core</artifactId>
+      <version>11.0.26</version>
+    </dependency>
+  </dependencies>
+</project>
+""",
+                encoding="utf-8",
+            )
+            plain = self.gates.assess_sca(root, binary, profile="local")
+            with _with_env(_offline_env()):
+                closed = self.gates.assess_sca(root, binary, profile="local")
+        self.assertEqual("FAIL", plain.status, plain.detail)
+        self.assertEqual(plain.status, closed.status, (plain.detail, closed.detail))
+
+    def test_sca_detail_gives_db_date(self):
+        source = RUNNER.read_text(encoding="utf-8")
+        self.assertTrue("UpdatedAt" in source, "SCA detail does not give the Trivy DB UpdatedAt date")
+        if not TRIVY_DB_META.is_file():
+            self.skipTest("Trivy DB is absent; not run, never passed")
+        binary = _resolve_trivy(self.gates)
+        if binary is None:
+            self.fail("trivy is not installed; run security/tools/ensure_local_tools.sh")
+        result = self.gates.assess_sca(REPO_ROOT, binary, profile="local")
+        meta = json.loads(TRIVY_DB_META.read_text(encoding="utf-8"))
+        stamp = str(meta.get("UpdatedAt") or meta.get("updated_at") or "")
+        self.assertTrue(stamp, meta)
+        self.assertIn(stamp[:10], result.detail)
+
+
+class RealTrivyTest(unittest.TestCase):
+    def test_sca_passes_on_the_repo_with_prepared_db(self):
+        if not TRIVY_DB_META.is_file():
+            self.skipTest("Trivy DB is absent; not run, never passed")
+        gates = load_module(RUNNER, "run_gates_real_trivy")
+        binary = _resolve_trivy(gates)
+        if binary is None:
+            self.fail("trivy is not installed; run security/tools/ensure_local_tools.sh")
+        result = gates.assess_sca(REPO_ROOT, binary, profile="local")
+        self.assertEqual("PASS", result.status, result.detail)
+        self.assertRegex(result.detail, r"\d{4}-\d{2}-\d{2}")
+
+
+def load_tests(loader, tests, pattern):
+    """verify.sh lists this file; also run the closed-in security guards (#2611)."""
+    suite = unittest.TestSuite()
+    suite.addTests(tests)
+    suite.addTests(loader.loadTestsFromName("test_semgrep_closed_in"))
+    suite.addTests(loader.loadTestsFromName("test_ensure_local_tools"))
+    return suite
 
 
 if __name__ == "__main__":
