@@ -15,5 +15,8 @@ jobs:
           python-version: "3.12"
       - name: Install test deps
         run: pip install pyyaml
+      # The SAST tests plant a finding and need the real scanner: without it they fail, they do not skip.
+      - name: Install the pinned Semgrep
+        run: bash tools/ensure_local_tools.sh --semgrep
       - name: Module verify
         run: bash verify.sh
