@@ -76,6 +76,18 @@ and with a merge commit (never squashed or rebased) → in this line the changed
 notaire's `security` pointer and the pins in its `AGENTS.md` and `MULTI-TEAM-CONTRACT.md` to that
 commit's SHA (tag `security-v1.0.5` named, created by the Owner after merge) → `CHANGELOG.md` entry.
 
+## Decision
+
+Chosen: every Semgrep run writes its settings, log and version cache under `TMPDIR` (or the system temp folder when unset), uses the vendored certifi certificates, and turns the version check off; every Trivy call reads only the prepared cache in `security/.tools/trivy-cache` with `--skip-db-update --skip-java-db-update --offline-scan`, with network and closed in alike; a missing scanner or DB fails the case and names `security/tools/ensure_local_tools.sh`. Not chosen: detecting a closed-in run and switching to a second offline path, because two paths can give two verdicts; downloading the Trivy DB on every SCA run, because that needs the network and can read a fresher DB than the last prepared one; skipping a case when a tool or the DB is missing, because a skip is not a pass. The preparation command fetches the scanners and both DBs once, with network, before a closed-in run.
+
+## Threats
+
+- A closed-in run could pass on stale vulnerability data and let a new CVE through. The SCA detail prints the DB's `UpdatedAt`; CI with network still refreshes the DB; a missing DB fails the case. Scheduled refresh is its own intent.
+- Semgrep could write settings or a version cache outside the checkout and `TMPDIR`, or call home for a version check. Settings, log and cache go under `TMPDIR`, the version check is off, and the planted fixture finding must still be found.
+- A missing scanner or DB could be treated as a skip and counted as a pass. The case fails and names the missing item and `security/tools/ensure_local_tools.sh`.
+- Offline Trivy flags could hide a finding that a live download would have seen. Every run, with or without network, uses the same prepared cache and the same flags, so the two verdicts stay the same; the planted Tomcat 11.0.26 case still fails.
+- Two runs at once could share Semgrep temp files. Each run uses its own `TMPDIR`.
+
 ## Write set
 
 - `run_gates.py`
