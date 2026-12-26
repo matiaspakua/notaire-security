@@ -1,6 +1,6 @@
 # Minimal AI SDLC profile for notaire-security (factory intent NT-2, plan stage).
-# Only the plan gate is declared: `aisdlc gate plan` checks the change records under .aisdlc/changes.
-# The repository's own test command stays `bash verify.sh`; no gate here replaces it.
+# `aisdlc gate plan` checks the change records under .aisdlc/changes; `aisdlc gate pre-push` runs the
+# repository's own test command, `bash verify.sh`.
 
 [project]
 name = "notaire-security"
@@ -20,3 +20,8 @@ sections = ["Why", "What changes", "Acceptance scenarios", "Test plan", "Traceab
 name = "change record complete"
 stage = "plan"
 run = "aisdlc change check"
+
+[[gates]]
+name = "module verification"
+stage = "pre-push"
+run = "bash verify.sh"
