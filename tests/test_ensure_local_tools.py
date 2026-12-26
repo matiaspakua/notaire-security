@@ -59,6 +59,35 @@ class EnsureLocalToolsTest(unittest.TestCase):
         self.assertIn("--db", source)
         self.assertIn("trivy-cache", source)
 
+    def test_semgrep_version_check_sets_certs_and_tmpdir_log(self):
+        source = ENSURE.read_text(encoding="utf-8")
+        self.assertIn("SSL_CERT_FILE", source)
+        self.assertIn("SEMGREP_LOG_FILE", source)
+        self.assertIn("${TMPDIR:-/tmp}", source)
+        semgrep = SECURITY / ".tools" / "venv" / "bin" / "semgrep"
+        if not semgrep.is_file():
+            self.skipTest("semgrep venv is absent; not run, never passed")
+        work = Path(tempfile.mkdtemp(prefix="ensure-semgrep-version-"))
+        self.addCleanup(lambda: __import__("shutil").rmtree(work, True))
+        env = dict(os.environ)
+        env["TMPDIR"] = str(work)
+        env.pop("SSL_CERT_FILE", None)
+        env.pop("SEMGREP_LOG_FILE", None)
+        result = subprocess.run(
+            ["bash", str(ENSURE), "--semgrep"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            env=env,
+            cwd=SECURITY,
+        )
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertNotIn(
+            "Requirement already satisfied",
+            result.stdout + result.stderr,
+            "semgrep --version failed closed in, so ensure_local_tools reinstalled it",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
