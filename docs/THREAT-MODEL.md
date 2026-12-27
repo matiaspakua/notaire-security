@@ -66,7 +66,7 @@ an anonymous caller. `X-Notaire-User` is not an identity.
 |----|--------|-------|--------------------------------|-------------------------|
 | SR-11 | Elevation of privilege | Person and deed | Accepted inside one office | `moduleAuthz`. Cross-notary access is a deployment property (ADR-029). |
 | SR-12 | Spoofing | Session | Partial | HttpOnly cookie. API clients still receive a bearer token. |
-| SR-13 | Tampering | Build | Partial | Trivy on the release job. Not on `pull_request` (#2001, closed). |
+| SR-13 | Tampering | Build | Partial | The release job prepares pinned Trivy and Semgrep, then the case catalog. SEC-IAC-01 blocks on HIGH and CRITICAL. Not on `pull_request` (#2001, closed). |
 | SR-14 | Information disclosure | Repository | Partial | `scan_secrets.py`. Push protection is an admin setting. |
 | SR-15 | Denial of service | API | Mitigated | Shared quota, 2000 requests / 60 seconds, `api_rate_windows` (#2010). |
 | SR-16 | Elevation of privilege | Admin | Mitigated | `Escribano` maps to `ROLE_NOTARY` (#1638). |

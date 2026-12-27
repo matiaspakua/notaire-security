@@ -23,6 +23,11 @@ def render(report: dict) -> str:
         f"fail {summary.get('fail', 0)} · "
         f"skip {summary.get('skip', 0)}",
         "",
+        f"Trivy `{report.get('trivy_version', '')}` · "
+        f"Semgrep `{report.get('semgrep_version', '')}` · "
+        f"vulnerability data `{report.get('trivy_db_date', '')}` · "
+        f"Java data `{report.get('trivy_java_db_date', '')}`",
+        "",
         "| Case | Status | Family | Detail |",
         "|------|--------|--------|--------|",
     ]
