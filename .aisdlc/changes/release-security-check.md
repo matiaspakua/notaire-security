@@ -51,7 +51,7 @@ SEC-SBOM-01 always fail there. Installing it is not enough, because the gate can
 **Pages:** `docs/SECURITY-TOOLS.md` (preparation, checksums, how to change a version), the SR-13 row of
 `docs/THREAT-MODEL.md`, and row A05 of `docs/OWASP-TOP10.md`, which calls SEC-IAC-01 a report.
 
-**What a developer notices:** the local profile runs the same code. A HIGH configuration problem now stops the pre-push
+**What a developer notices,** once Notaire's pointer moves: the local profile runs the same code. A HIGH configuration problem now stops the pre-push
 gate too, and a scanner found only on the PATH is no longer enough: the message names the preparation command.
 
 Unchanged: the other checks, their severities, `verify.sh`, and SEC-SCA-01, which in a release is still Notaire's own
@@ -89,7 +89,13 @@ Any other platform stops with a message that names it.
 4. **New tests go in classes without the "adopter" skip,** because most existing classes, and all of
    `test_security_gate_surface.py`, are skipped when this repository stands alone. A new test that needs a real scanner
    is the only one that may say "not run"; Notaire's process jobs prepare the scanners and run it.
-5. `test_planted_semgrep_finding_fails_sast_offline` fails by design without a prepared Semgrep, and today a Semgrep
+5. **Against Notaire's tree.** In a temporary folder, unpack Notaire's `git archive HEAD`, add its `infra` and `security`
+   folders, lay this repository's files over `security`, and run the three test files there: no test is skipped for a
+   missing product tree (29 of 29 ran on the base, in about 20 seconds). Then run the new gate there with
+   `--profile ci --no-install --only SEC-IAC-01`. It must **fail** with `HIGH=12` until the infrastructure is corrected: that
+   failure is the proof on real data, not a defect of the build. Without a prepared scanner, record "not run".
+   Delete the folder afterwards, and never write into `notaire/security/`.
+6. `test_planted_semgrep_finding_fails_sast_offline` fails by design without a prepared Semgrep, and today a Semgrep
    from the PATH can serve it. Afterwards only a prepared one does: this folder's, or the one in `../notaire/security`,
    which the test already looks for.
 
@@ -184,5 +190,6 @@ exception for today's findings, because the intent forbids it. No ADR: no servic
 
 ## Open questions
 
+- [not blocking] Notaire's pointer moves to this version only after the 12 HIGH problems of the infrastructure repository are corrected. The sibling record holds them and the order of delivery.
 - [not blocking] The packages Semgrep depends on are installed by `pip` without a checksum of ours, as today. Pinning them needs a lock file for each platform; default: not in this intent.
 - [not blocking] The gate asks that the vulnerability data exists and shows its date; it sets no maximum age. A release always downloads it in the same run. Scheduled refresh is out of scope.
