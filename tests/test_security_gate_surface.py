@@ -109,6 +109,62 @@ class GatePresenceTest(unittest.TestCase):
         self.assertNotIn("ghp_", rendered)
 
 
+class ReleaseSummaryTest(unittest.TestCase):
+    def test_summary_shows_every_check_scanner_version_and_data_date(self):
+        import importlib.util
+        import sys
+        import tempfile
+
+        gates_path = SECURITY / "run_gates.py"
+        spec = importlib.util.spec_from_file_location("run_gates_summary", gates_path)
+        gates = importlib.util.module_from_spec(spec)
+        sys.modules["run_gates_summary"] = gates
+        spec.loader.exec_module(gates)
+        summary_spec = importlib.util.spec_from_file_location("publish_summary_release", SUMMARY)
+        summary = importlib.util.module_from_spec(summary_spec)
+        sys.modules["publish_summary_release"] = summary
+        summary_spec.loader.exec_module(summary)
+        catalog = yaml.safe_load((SECURITY / "cases" / "catalog.yml").read_text(encoding="utf-8"))
+        results = [
+            gates.CaseResult(
+                id=case["id"],
+                family=case["family"],
+                status="PASS",
+                blocking=bool(case["blocking"]),
+                tool=case["local_tool"],
+                ci_tool=case["ci_tool"],
+                detail="ok",
+            )
+            for case in catalog["cases"]
+        ]
+        known_db_date = "2024-03-15T08:30:00Z"
+        known_java_date = "2024-03-16T09:00:00Z"
+        original_cache = gates.TRIVY_CACHE
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp) / "trivy-cache"
+            for name, date in (("db", known_db_date), ("java-db", known_java_date)):
+                folder = cache / name
+                folder.mkdir(parents=True)
+                (folder / "metadata.json").write_text(
+                    json.dumps({"UpdatedAt": date}) + "\n",
+                    encoding="utf-8",
+                )
+            dest = Path(tmp) / "report"
+            gates.TRIVY_CACHE = cache
+            try:
+                gates.write_report(results, dest, "ci")
+            finally:
+                gates.TRIVY_CACHE = original_cache
+            report = json.loads((dest / "report.json").read_text(encoding="utf-8"))
+        rendered = summary.render(report)
+        for case in catalog["cases"]:
+            self.assertIn(f"| `{case['id']}` | PASS |", rendered)
+        self.assertIn("0.75.0", rendered)
+        self.assertIn("1.180.0", rendered)
+        self.assertIn(known_db_date, rendered)
+        self.assertIn(known_java_date, rendered)
+
+
 @unittest.skipUnless(ADOPTER_CHECKOUT, "infra report surface lives in the adopter repository")
 class InfraReportServiceTest(unittest.TestCase):
     def test_homer_and_compose_publish_the_report_service(self):

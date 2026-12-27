@@ -56,10 +56,37 @@ repository owner. It names the control, the residual risk, and the expiry.
 `sdlc-exception` is the human label for a process waiver. It is not a way to
 skip the secret scan.
 
+## Preparation
+
+`bash security/tools/ensure_local_tools.sh` installs Semgrep 1.180.0 and Trivy
+0.75.0 into `security/.tools/`. The same script with `--db` installs Trivy when
+it is absent and downloads the vulnerability data and the Java data into
+`security/.tools/trivy-cache`. `--check` reports whether those pinned scanners
+are in place and downloads nothing.
+
+Trivy comes from its release archive. The archive checksum is compared before
+unpacking, and the binary checksum before it replaces the previous one. An
+installed binary is accepted by that checksum, without starting it. Semgrep's
+wheel is downloaded alone, compared, then installed. An installed Semgrep is
+recognised by the version in its package metadata.
+
+Each download is tried at most three times, with waits of 5 and 15 seconds. A
+failed attempt prints the item, the attempt number and the cause, with user
+names, passwords, tokens and URL queries removed. A wrong checksum stops at
+once and is not tried again. Versions and checksums live only in
+`tools/ensure_local_tools.sh`. To change a version, a person updates the
+version and every checksum of that release together.
+
+The gate uses only those prepared scanners. A scanner found only on the PATH
+is not enough. SEC-IAC-01 uses the checks inside the pinned Trivy binary, with
+an empty cache and `--skip-check-update`, and fails on HIGH or CRITICAL.
+
 ## Local commands
 
 ```bash
 bash security/tools/ensure_local_tools.sh
+bash security/tools/ensure_local_tools.sh --db
+bash security/tools/ensure_local_tools.sh --check
 python3 security/run_gates.py --profile local
 bash workspace/sdlc/preflight.sh --full
 bash workspace/sdlc/run_pipeline.sh

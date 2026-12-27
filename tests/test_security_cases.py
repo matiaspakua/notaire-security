@@ -9,6 +9,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import shutil
 import stat
 import sys
 import tempfile
@@ -575,6 +576,343 @@ class ClosedInSecurityCaseTest(unittest.TestCase):
         stamp = str(meta.get("UpdatedAt") or meta.get("updated_at") or "")
         self.assertTrue(stamp, meta)
         self.assertIn(stamp[:10], result.detail)
+
+
+PLANTED_HIGH_DEPLOYMENT = """
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: planted-high
+spec:
+  selector:
+    matchLabels:
+      app: planted-high
+  template:
+    metadata:
+      labels:
+        app: planted-high
+    spec:
+      containers:
+        - name: planted-high
+          image: alpine:3.20
+"""
+CATALOG_IDS = (
+    "SEC-TM-01",
+    "SEC-SEC-01",
+    "SEC-SAST-01",
+    "SEC-SCA-01",
+    "SEC-DAST-01",
+    "SEC-POL-01",
+    "SEC-SDLC-01",
+    "SEC-IAC-01",
+    "SEC-SBOM-01",
+    "SEC-AUTH-01",
+)
+BASE_BLOCKING = {
+    "SEC-TM-01": True,
+    "SEC-SEC-01": True,
+    "SEC-SAST-01": True,
+    "SEC-SCA-01": True,
+    "SEC-DAST-01": True,
+    "SEC-POL-01": True,
+    "SEC-SDLC-01": True,
+    "SEC-IAC-01": False,
+    "SEC-SBOM-01": True,
+    "SEC-AUTH-01": True,
+}
+
+
+def _write_db(cache: Path) -> None:
+    for name in ("db", "java-db"):
+        folder = cache / name
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "metadata.json").write_text(
+            '{"UpdatedAt":"2026-12-27T00:00:00Z"}\n',
+            encoding="utf-8",
+        )
+
+
+def _standin_trivy(path: Path, body: str) -> None:
+    write_executable(path, "#!/bin/sh\n" + body)
+
+
+class ReleaseGateFailClosedTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.gates = load_module(RUNNER, "run_gates_release_fail_closed")
+
+    def setUp(self):
+        self.cache = Path(tempfile.mkdtemp(prefix="gate-cache-"))
+        self.addCleanup(lambda: shutil.rmtree(self.cache, True))
+        _write_db(self.cache)
+        self.original_cache = self.gates.TRIVY_CACHE
+        self.gates.TRIVY_CACHE = self.cache
+        self.addCleanup(lambda: setattr(self.gates, "TRIVY_CACHE", self.original_cache))
+
+    def test_iac_scan_downloads_nothing(self):
+        recorded: list[list[str]] = []
+        original = self.gates._run
+
+        def capture(command, cwd, timeout):
+            recorded.append(list(command))
+            return original(command, cwd, timeout)
+
+        self.gates._run = capture
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                root = _product_repo(Path(tmp))
+                trivy = Path(tmp) / "trivy"
+                _standin_trivy(
+                    trivy,
+                    "out=\nprev=\n"
+                    'for arg in "$@"; do\n'
+                    '  if [ "$prev" = "-o" ]; then out="$arg"; fi\n'
+                    "  prev=$arg\n"
+                    "done\n"
+                    'if [ -n "$out" ]; then printf \'%s\\n\' \'{"Results":[]}\' > "$out"; fi\n'
+                    "exit 0\n",
+                )
+                self.gates.assess_iac(root, str(trivy))
+        finally:
+            self.gates._run = original
+        self.assertTrue(recorded, "Trivy was not invoked")
+        command = recorded[0]
+        joined = " ".join(command)
+        self.assertIn("--skip-check-update", command, joined)
+        self.assertIn("--cache-dir", command, joined)
+        cache_dir = Path(command[command.index("--cache-dir") + 1])
+        self.assertNotEqual(self.cache.resolve(), cache_dir.resolve(), joined)
+        leftover = [path.name for path in cache_dir.iterdir()] if cache_dir.is_dir() else []
+        self.assertEqual([], leftover, leftover)
+
+    def test_high_misconfiguration_fails_the_release_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _product_repo(Path(tmp))
+            (root / "deploy.yaml").write_text(PLANTED_HIGH_DEPLOYMENT, encoding="utf-8")
+            tools = Path(tmp) / "tools-bin"
+            tools.mkdir()
+            _standin_trivy(
+                tools / "trivy",
+                "out=\nprev=\n"
+                'for arg in "$@"; do\n'
+                '  if [ "$prev" = "-o" ]; then out="$arg"; fi\n'
+                "  prev=$arg\n"
+                "done\n"
+                'if echo "$*" | grep -q cyclonedx; then\n'
+                '  printf \'%s\\n\' \'{"bomFormat":"CycloneDX","components":[{"name":"x"}]}\' > "$out"\n'
+                "  exit 0\n"
+                "fi\n"
+                'printf \'%s\\n\' \'{"Results":[{"Target":"deploy.yaml","Misconfigurations":[{"ID":"KSV-0014","Severity":"HIGH","Title":"Root file system is not read-only"}]}]}\' > "$out"\n'
+                "exit 0\n",
+            )
+            prepared = self.gates.SECURITY / ".tools" / "bin"
+            prepared.mkdir(parents=True, exist_ok=True)
+            dest = prepared / "trivy"
+            backup = None
+            if dest.exists():
+                backup = dest.with_suffix(".red-backup")
+                dest.rename(backup)
+            shutil.copy(tools / "trivy", dest)
+            dest.chmod(dest.stat().st_mode | stat.S_IEXEC)
+            report = Path(tmp) / "report"
+            try:
+                code = self.gates.main(
+                    [
+                        "--profile",
+                        "ci",
+                        "--no-install",
+                        "--only",
+                        "SEC-IAC-01",
+                        "--repo",
+                        str(root),
+                        "--report-dir",
+                        str(report),
+                    ]
+                )
+            finally:
+                dest.unlink()
+                if backup is not None:
+                    backup.rename(dest)
+            self.assertNotEqual(0, code)
+            payload = json.loads((report / "report.json").read_text(encoding="utf-8"))
+            iac = [row for row in payload["cases"] if row["id"] == "SEC-IAC-01"][0]
+            self.assertEqual("FAIL", iac["status"], iac)
+            self.assertTrue(iac["blocking"], iac)
+
+    def test_release_gate_fails_every_check_without_its_scanner_or_data(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _product_repo(Path(tmp))
+            path_trivy = Path(tmp) / "trivy"
+            _standin_trivy(path_trivy, "echo 'Version: 0.75.0'\nexit 0\n")
+            missing_trivy = self.gates.assess_iac(root, None)
+            missing_sbom = self.gates.assess_sbom(root, None)
+            hidden = None
+            if self.gates.TRIVY_CACHE.exists():
+                hidden = self.gates.TRIVY_CACHE.with_name(self.gates.TRIVY_CACHE.name + ".hidden")
+                self.gates.TRIVY_CACHE.rename(hidden)
+            try:
+                missing_db = self.gates.assess_iac(root, str(path_trivy))
+                missing_sbom_db = self.gates.assess_sbom(root, str(path_trivy))
+            finally:
+                if hidden is not None:
+                    hidden.rename(self.gates.TRIVY_CACHE)
+            java_meta = self.gates.TRIVY_CACHE / "java-db" / "metadata.json"
+            java_meta.unlink()
+            missing_java = self.gates.assess_iac(root, str(path_trivy))
+            _write_db(self.gates.TRIVY_CACHE)
+            missing_semgrep = self.gates.assess_sast(root, None)
+            previous_path = os.environ.get("PATH", "")
+            os.environ["PATH"] = str(path_trivy.parent) + os.pathsep + previous_path
+            try:
+                resolved = self.gates.resolve_trivy(root)
+            finally:
+                os.environ["PATH"] = previous_path
+        for result in (
+            missing_trivy,
+            missing_sbom,
+            missing_db,
+            missing_sbom_db,
+            missing_java,
+            missing_semgrep,
+        ):
+            self.assertEqual("FAIL", result.status, result.detail)
+            self.assertNotEqual("PASS", result.status)
+            self.assertNotEqual("SKIP", result.status)
+            self.assertIn("ensure_local_tools.sh", result.detail)
+        self.assertNotEqual(str(path_trivy), resolved, "an unpinned trivy on the PATH was accepted")
+        if resolved is not None:
+            self.assertTrue(str(resolved).endswith("/.tools/bin/trivy"), resolved)
+
+    def test_trivy_check_passes_only_on_a_report_of_this_run(self):
+        report_states = ("missing", "old", "empty", "not-json", "no-content", "complete")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _product_repo(Path(tmp))
+            for family, assess in (("iac", self.gates.assess_iac), ("sbom", self.gates.assess_sbom)):
+                for exit_code in (0, 1):
+                    for state in report_states:
+                        with self.subTest(family=family, exit_code=exit_code, state=state):
+                            trivy = Path(tmp) / f"trivy-{family}-{exit_code}-{state}"
+                            _standin_trivy(trivy, _report_standin(family, exit_code, state))
+                            out = (
+                                self.gates.SECURITY / ".tools" / ("iac.json" if family == "iac" else "sbom.cdx.json")
+                            )
+                            out.parent.mkdir(parents=True, exist_ok=True)
+                            if state == "old":
+                                out.write_text(_complete_report(family), encoding="utf-8")
+                            elif out.exists():
+                                out.unlink()
+                            result = assess(root, str(trivy))
+                            should_pass = exit_code == 0 and state == "complete"
+                            if should_pass:
+                                self.assertEqual("PASS", result.status, result.detail)
+                            else:
+                                self.assertEqual("FAIL", result.status, result.detail)
+                                self.assertNotEqual("PASS", result.status)
+                                self.assertNotEqual("SKIP", result.status)
+
+    def test_no_check_is_removed_or_less_blocking(self):
+        catalog = yaml.safe_load(CATALOG.read_text(encoding="utf-8"))
+        cases = {case["id"]: case for case in catalog["cases"]}
+        self.assertEqual(set(CATALOG_IDS), set(cases))
+        for case_id, was_blocking in BASE_BLOCKING.items():
+            if was_blocking:
+                self.assertTrue(cases[case_id]["blocking"], case_id)
+        source = RUNNER.read_text(encoding="utf-8")
+        self.assertIn("HIGH,CRITICAL", source)
+        self.assertNotIn(".trivyignore", source)
+
+
+class RealTrivyReleaseTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.gates = load_module(RUNNER, "run_gates_real_trivy_release")
+
+    def _ready(self):
+        binary = _resolve_trivy(self.gates)
+        if binary is None:
+            self.skipTest("trivy is not installed; not run, never passed")
+        source = None
+        for candidate in (
+            SECURITY / ".tools" / "trivy-cache",
+            REPO_ROOT / "security" / ".tools" / "trivy-cache",
+            SECURITY.parent / "notaire" / "security" / ".tools" / "trivy-cache",
+            Path.home() / "Library" / "Caches" / "trivy",
+            Path.home() / ".cache" / "trivy",
+        ):
+            if (candidate / "db" / "metadata.json").is_file():
+                source = candidate
+                break
+        if source is None:
+            self.skipTest("Trivy DB is absent; not run, never passed")
+        cache = Path(tempfile.mkdtemp(prefix="real-trivy-cache-"))
+        self.addCleanup(lambda: shutil.rmtree(cache, True))
+        for name in ("db", "java-db"):
+            src = source / name
+            if src.is_dir():
+                shutil.copytree(src, cache / name)
+            else:
+                (cache / name).mkdir(parents=True, exist_ok=True)
+                (cache / name / "metadata.json").write_text(
+                    '{"UpdatedAt":"2026-12-27T00:00:00Z"}\n',
+                    encoding="utf-8",
+                )
+        original = self.gates.TRIVY_CACHE
+        self.gates.TRIVY_CACHE = cache
+        self.addCleanup(lambda: setattr(self.gates, "TRIVY_CACHE", original))
+        return binary, cache
+
+    def test_planted_high_misconfiguration_fails_iac(self):
+        binary, _cache = self._ready()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _product_repo(Path(tmp))
+            (root / "deploy.yaml").write_text(PLANTED_HIGH_DEPLOYMENT, encoding="utf-8")
+            result = self.gates.assess_iac(root, binary)
+        self.assertEqual("FAIL", result.status, result.detail)
+        self.assertIn("HIGH", result.detail)
+
+    def test_damaged_checks_bundle_hides_nothing(self):
+        binary, cache = self._ready()
+        bundle = cache / "policy"
+        bundle.mkdir(parents=True, exist_ok=True)
+        (bundle / "metadata.json").write_text("{not-a-bundle", encoding="utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _product_repo(Path(tmp))
+            (root / "deploy.yaml").write_text(PLANTED_HIGH_DEPLOYMENT, encoding="utf-8")
+            result = self.gates.assess_iac(root, binary)
+        self.assertEqual("FAIL", result.status, result.detail)
+        self.assertIn("HIGH", result.detail)
+
+
+def _complete_report(family: str) -> str:
+    if family == "sbom":
+        return '{"bomFormat":"CycloneDX","components":[{"name":"ok"}]}\n'
+    return '{"Results":[]}\n'
+
+
+def _report_standin(family: str, exit_code: int, state: str) -> str:
+    writer = {
+        "missing": ":\n",
+        "old": ":\n",
+        "empty": 'printf \'\' > "$out"\n',
+        "not-json": 'printf \'not-json\\n\' > "$out"\n',
+        "no-content": (
+            'printf \'%s\\n\' \'{"bomFormat":"CycloneDX","components":[]}\' > "$out"\n'
+            if family == "sbom"
+            else 'printf \'%s\\n\' \'{}\' > "$out"\n'
+        ),
+        "complete": f"printf '%s\\n' '{_complete_report(family).strip()}' > \"$out\"\n",
+    }[state]
+    return (
+        "out=\nprev=\n"
+        'for arg in "$@"; do\n'
+        '  if [ "$prev" = "-o" ]; then out="$arg"; fi\n'
+        "  prev=$arg\n"
+        "done\n"
+        'if [ -n "$out" ]; then\n'
+        f"{writer}"
+        "fi\n"
+        f"exit {exit_code}\n"
+    )
 
 
 class RealTrivyTest(unittest.TestCase):
