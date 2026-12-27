@@ -116,9 +116,8 @@ class ReleasePreparationTest(unittest.TestCase):
                 result = harness.run(flag)
                 output = result.stdout + result.stderr
                 self.assertEqual(0, result.returncode, output)
-                self.assertIn("1", output)
-                self.assertIn("2", output)
-                self.assertRegex(output.lower(), r"attempt")
+                self.assertIn(f"{item} attempt 1 failed", output)
+                self.assertIn(f"{item} attempt 2 succeeded", output)
 
     def test_every_attempt_fails_names_item_and_cause_without_secret(self):
         harness = _Harness(
@@ -139,6 +138,41 @@ class ReleasePreparationTest(unittest.TestCase):
         self.assertNotIn("X-Amz-Signature=abc123", output)
         self.assertLessEqual(harness.download_attempts(), 3)
         self.assertGreaterEqual(harness.download_attempts(), 3)
+
+    def test_data_download_every_attempt_fails_names_item_and_cause(self):
+        for item in ("db", "java-db"):
+            with self.subTest(item=item):
+                harness = _Harness(
+                    self,
+                    fail_always_item=item,
+                    cause=(
+                        "trivy: https://user:s3cret-pass@example.test/db"
+                        "?token=tok_live_secret&X-Amz-Signature=abc123 failed"
+                    ),
+                )
+                result = harness.run("--db")
+                output = result.stdout + result.stderr
+                self.assertNotEqual(0, result.returncode, output)
+                self.assertIn(item, output)
+                self.assertIn(f"{item} attempt 1 failed", output)
+                self.assertIn(f"{item} attempt 2 failed", output)
+                self.assertIn(f"{item} attempt 3 failed", output)
+                self.assertIn("trivy:", output)
+                self.assertNotIn("s3cret-pass", output)
+                self.assertNotIn("tok_live_secret", output)
+                self.assertNotIn("X-Amz-Signature=abc123", output)
+                self.assertEqual(3, harness.item_attempts(item), output)
+
+    def test_missing_semgrep_version_in_metadata_fails(self):
+        harness = _Harness(self, omit_semgrep_metadata=True)
+        result = harness.run("--semgrep")
+        output = result.stdout + result.stderr
+        self.assertNotEqual(0, result.returncode, output)
+        self.assertIn("semgrep", output.lower())
+        self.assertFalse(
+            harness.scanner_started(),
+            "Semgrep was treated as ready without its pinned version in the metadata",
+        )
 
     def test_wrong_checksum_is_never_run(self):
         harness = _Harness(self, corrupt_archive=True)
@@ -178,9 +212,11 @@ class _Harness:
         *,
         fail_first: str | None = None,
         fail_always: bool = False,
+        fail_always_item: str | None = None,
         cause: str = "download failed",
         corrupt_archive: bool = False,
         reported_version: str = TRIVY_VERSION,
+        omit_semgrep_metadata: bool = False,
     ):
         self.work = Path(tempfile.mkdtemp(prefix="ensure-prep-"))
         test.addCleanup(lambda: shutil.rmtree(self.work, True))
@@ -193,9 +229,11 @@ class _Harness:
         self.attempts = self.work / "attempts"
         self.fail_first = fail_first
         self.fail_always = fail_always
+        self.fail_always_item = fail_always_item
         self.cause = cause
         self.corrupt_archive = corrupt_archive
         self.reported_version = reported_version
+        self.omit_semgrep_metadata = omit_semgrep_metadata
         self.trivy_bin = (
             "#!/bin/sh\n"
             f"printf '%s\\n' started >> {str(self.mark)!r}\n"
@@ -210,6 +248,10 @@ class _Harness:
             "  count=$((count + 1))\n"
             "  echo \"$count\" > \"$count_file\"\n"
             f"  if [ {str(self.fail_always).lower()} = true ]; then\n"
+            f"    printf '%s\\n' {self.cause!r} >&2\n"
+            "    exit 22\n"
+            "  fi\n"
+            f"  if [ -n {fail_always_item!r} ] && [ \"$item\" = {fail_always_item!r} ]; then\n"
             f"    printf '%s\\n' {self.cause!r} >&2\n"
             "    exit 22\n"
             "  fi\n"
@@ -353,7 +395,18 @@ class _Harness:
             f"echo {SEMGREP_VERSION}\n"
             "EOF\n"
             "  chmod +x \"$3/bin/semgrep\"\n"
-            "  exit 0\n"
+            + (
+                ""
+                if self.omit_semgrep_metadata
+                else (
+                    "  mkdir -p \"$3/lib/python3.12/site-packages/"
+                    f"semgrep-{SEMGREP_VERSION}.dist-info\"\n"
+                    "  printf '%s\\n' "
+                    f"'Version: {SEMGREP_VERSION}' > \"$3/lib/python3.12/site-packages/"
+                    f"semgrep-{SEMGREP_VERSION}.dist-info/METADATA\"\n"
+                )
+            )
+            + "  exit 0\n"
             "fi\n"
             "exec /usr/bin/python3 \"$@\"\n",
         )
@@ -378,6 +431,12 @@ class _Harness:
         if not self.attempts.is_file():
             return 0
         return int(self.attempts.read_text(encoding="utf-8").strip() or "0")
+
+    def item_attempts(self, item: str) -> int:
+        path = self.work / f"{item}.attempts"
+        if not path.is_file():
+            return 0
+        return int(path.read_text(encoding="utf-8").strip() or "0")
 
     def scanner_started(self) -> bool:
         return self.mark.is_file()

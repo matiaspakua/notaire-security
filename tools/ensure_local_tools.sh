@@ -290,10 +290,8 @@ install_semgrep() {
   fi
   prepare_semgrep_env
   if ! semgrep_ready; then
-    if [ ! -x "$TOOLS/venv/bin/semgrep" ]; then
-      echo "semgrep is missing; run tools/ensure_local_tools.sh (or bash workspace/sdlc/prepare-gate.sh)" >&2
-      exit 1
-    fi
+    echo "semgrep version is not ${SEMGREP_VERSION}" >&2
+    exit 1
   fi
   rm -f "$wheel"
 }
