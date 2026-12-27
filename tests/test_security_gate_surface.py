@@ -124,45 +124,45 @@ class ReleaseSummaryTest(unittest.TestCase):
         summary = importlib.util.module_from_spec(summary_spec)
         sys.modules["publish_summary_release"] = summary
         summary_spec.loader.exec_module(summary)
+        catalog = yaml.safe_load((SECURITY / "cases" / "catalog.yml").read_text(encoding="utf-8"))
         results = [
             gates.CaseResult(
-                id="SEC-IAC-01",
-                family="iac",
+                id=case["id"],
+                family=case["family"],
                 status="PASS",
-                blocking=True,
-                tool="trivy",
-                ci_tool="trivy",
-                detail="HIGH=0 CRITICAL=0",
-            ),
-            gates.CaseResult(
-                id="SEC-SBOM-01",
-                family="sbom",
-                status="PASS",
-                blocking=True,
-                tool="trivy",
-                ci_tool="trivy-cyclonedx",
-                detail="CycloneDX components=3",
-            ),
+                blocking=bool(case["blocking"]),
+                tool=case["local_tool"],
+                ci_tool=case["ci_tool"],
+                detail="ok",
+            )
+            for case in catalog["cases"]
         ]
+        known_db_date = "2024-03-15T08:30:00Z"
+        known_java_date = "2024-03-16T09:00:00Z"
+        original_cache = gates.TRIVY_CACHE
         with tempfile.TemporaryDirectory() as tmp:
-            dest = Path(tmp)
-            gates.write_report(results, dest, "ci")
+            cache = Path(tmp) / "trivy-cache"
+            for name, date in (("db", known_db_date), ("java-db", known_java_date)):
+                folder = cache / name
+                folder.mkdir(parents=True)
+                (folder / "metadata.json").write_text(
+                    json.dumps({"UpdatedAt": date}) + "\n",
+                    encoding="utf-8",
+                )
+            dest = Path(tmp) / "report"
+            gates.TRIVY_CACHE = cache
+            try:
+                gates.write_report(results, dest, "ci")
+            finally:
+                gates.TRIVY_CACHE = original_cache
             report = json.loads((dest / "report.json").read_text(encoding="utf-8"))
         rendered = summary.render(report)
-        self.assertIn("SEC-IAC-01", rendered)
-        self.assertIn("SEC-SBOM-01", rendered)
-        self.assertIn("PASS", rendered)
-        blob = json.dumps(report) + "\n" + rendered
-        self.assertIn("0.75.0", blob)
-        self.assertRegex(blob, r"2026-12-27")
-        self.assertTrue(
-            report.get("trivy_version") or report.get("scanners") or report.get("scanner_versions"),
-            report,
-        )
-        self.assertTrue(
-            report.get("trivy_db_date") or report.get("vulnerability_data_date") or report.get("data_dates"),
-            report,
-        )
+        for case in catalog["cases"]:
+            self.assertIn(f"| `{case['id']}` | PASS |", rendered)
+        self.assertIn("0.75.0", rendered)
+        self.assertIn("1.180.0", rendered)
+        self.assertIn(known_db_date, rendered)
+        self.assertIn(known_java_date, rendered)
 
 
 @unittest.skipUnless(ADOPTER_CHECKOUT, "infra report surface lives in the adopter repository")
