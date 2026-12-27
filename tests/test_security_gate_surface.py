@@ -109,6 +109,62 @@ class GatePresenceTest(unittest.TestCase):
         self.assertNotIn("ghp_", rendered)
 
 
+class ReleaseSummaryTest(unittest.TestCase):
+    def test_summary_shows_every_check_scanner_version_and_data_date(self):
+        import importlib.util
+        import sys
+        import tempfile
+
+        gates_path = SECURITY / "run_gates.py"
+        spec = importlib.util.spec_from_file_location("run_gates_summary", gates_path)
+        gates = importlib.util.module_from_spec(spec)
+        sys.modules["run_gates_summary"] = gates
+        spec.loader.exec_module(gates)
+        summary_spec = importlib.util.spec_from_file_location("publish_summary_release", SUMMARY)
+        summary = importlib.util.module_from_spec(summary_spec)
+        sys.modules["publish_summary_release"] = summary
+        summary_spec.loader.exec_module(summary)
+        results = [
+            gates.CaseResult(
+                id="SEC-IAC-01",
+                family="iac",
+                status="PASS",
+                blocking=True,
+                tool="trivy",
+                ci_tool="trivy",
+                detail="HIGH=0 CRITICAL=0",
+            ),
+            gates.CaseResult(
+                id="SEC-SBOM-01",
+                family="sbom",
+                status="PASS",
+                blocking=True,
+                tool="trivy",
+                ci_tool="trivy-cyclonedx",
+                detail="CycloneDX components=3",
+            ),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            gates.write_report(results, dest, "ci")
+            report = json.loads((dest / "report.json").read_text(encoding="utf-8"))
+        rendered = summary.render(report)
+        self.assertIn("SEC-IAC-01", rendered)
+        self.assertIn("SEC-SBOM-01", rendered)
+        self.assertIn("PASS", rendered)
+        blob = json.dumps(report) + "\n" + rendered
+        self.assertIn("0.75.0", blob)
+        self.assertRegex(blob, r"2026-12-27")
+        self.assertTrue(
+            report.get("trivy_version") or report.get("scanners") or report.get("scanner_versions"),
+            report,
+        )
+        self.assertTrue(
+            report.get("trivy_db_date") or report.get("vulnerability_data_date") or report.get("data_dates"),
+            report,
+        )
+
+
 @unittest.skipUnless(ADOPTER_CHECKOUT, "infra report surface lives in the adopter repository")
 class InfraReportServiceTest(unittest.TestCase):
     def test_homer_and_compose_publish_the_report_service(self):
