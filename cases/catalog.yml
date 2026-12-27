@@ -103,7 +103,7 @@ cases:
     requirement: SR-13
     local_tool: trivy
     ci_tool: trivy
-    blocking: false
+    blocking: true
 
   - id: SEC-SBOM-01
     family: sbom

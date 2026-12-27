@@ -13,6 +13,7 @@ import html
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -107,7 +108,14 @@ def _trivy_db_problem() -> str | None:
 
 
 def _trivy_db_date() -> str:
-    meta = TRIVY_CACHE / "db" / "metadata.json"
+    return _cache_date(TRIVY_CACHE / "db" / "metadata.json")
+
+
+def _trivy_java_db_date() -> str:
+    return _cache_date(TRIVY_CACHE / "java-db" / "metadata.json")
+
+
+def _cache_date(meta: Path) -> str:
     if not meta.is_file():
         return ""
     try:
@@ -115,6 +123,18 @@ def _trivy_db_date() -> str:
     except json.JSONDecodeError:
         return ""
     return str(payload.get("UpdatedAt") or payload.get("updated_at") or "")
+
+
+def _pinned_versions() -> dict[str, str]:
+    text = (SECURITY / "tools" / "ensure_local_tools.sh").read_text(encoding="utf-8")
+    versions = {"trivy": "", "semgrep": ""}
+    trivy = re.search(r'^TRIVY_VERSION="([^"]+)"', text, re.M)
+    semgrep = re.search(r'^SEMGREP_VERSION="([^"]+)"', text, re.M)
+    if trivy:
+        versions["trivy"] = trivy.group(1)
+    if semgrep:
+        versions["semgrep"] = semgrep.group(1)
+    return versions
 
 
 @dataclass
@@ -196,14 +216,14 @@ def resolve_semgrep(repo: Path) -> str | None:
     vendored = SECURITY / ".tools" / "venv" / "bin" / "semgrep"
     if vendored.is_file() and os_access(vendored):
         return str(vendored)
-    return shutil.which("semgrep")
+    return None
 
 
 def resolve_trivy(repo: Path) -> str | None:
     vendored = SECURITY / ".tools" / "bin" / "trivy"
     if vendored.is_file() and os_access(vendored):
         return str(vendored)
-    return shutil.which("trivy")
+    return None
 
 
 def os_access(path: Path) -> bool:
@@ -391,8 +411,25 @@ def _load_authn():
     return module
 
 
+def _read_this_run_report(out: Path, completed: subprocess.CompletedProcess[str], label: str) -> tuple[dict | None, str | None]:
+    if completed.returncode != 0:
+        return None, (completed.stderr or completed.stdout or f"{label} failed").strip()[-500:]
+    if not out.is_file():
+        return None, f"{label} wrote no report"
+    raw = out.read_text(encoding="utf-8")
+    if not raw.strip():
+        return None, f"{label} report is empty"
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError:
+        return None, f"{label} report is not JSON"
+    if not isinstance(payload, dict):
+        return None, f"{label} report is not JSON"
+    return payload, None
+
+
 def assess_iac(repo: Path, trivy_bin: str | None) -> CaseResult:
-    case = _case("SEC-IAC-01", "iac", blocking=False)
+    case = _case("SEC-IAC-01", "iac", blocking=True)
     case["local_tool"] = "trivy"
     case["ci_tool"] = "trivy"
     if not trivy_bin:
@@ -402,6 +439,9 @@ def assess_iac(repo: Path, trivy_bin: str | None) -> CaseResult:
         return _result(case, "FAIL", missing)
     out = SECURITY / ".tools" / "iac.json"
     out.parent.mkdir(parents=True, exist_ok=True)
+    if out.exists():
+        out.unlink()
+    cache = Path(tempfile.mkdtemp(prefix="trivy-iac-"))
     try:
         completed = _run(
             [
@@ -419,33 +459,43 @@ def assess_iac(repo: Path, trivy_bin: str | None) -> CaseResult:
                 "0",
                 "-o",
                 str(out),
-                *_trivy_offline_args(),
+                "--cache-dir",
+                str(cache),
+                "--skip-db-update",
+                "--skip-java-db-update",
+                "--skip-check-update",
+                "--offline-scan",
                 *_trivy_skip_args(),
             ],
             repo,
             900,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
+        shutil.rmtree(cache, True)
         return _result(case, "FAIL", f"trivy misconfig failed to start: {error.__class__.__name__}")
-    if completed.returncode != 0:
-        return _result(case, "FAIL", (completed.stderr or completed.stdout or "trivy misconfig failed").strip()[-500:])
-    if not out.is_file():
-        return _result(case, "PASS", "trivy misconfig exited 0 with no report file")
-    try:
-        payload = json.loads(out.read_text(encoding="utf-8") or "{}")
-    except json.JSONDecodeError:
-        return _result(case, "FAIL", "trivy misconfig report is not JSON")
+    payload, problem = _read_this_run_report(out, completed, "trivy misconfig")
+    shutil.rmtree(cache, True)
+    if problem:
+        return _result(case, "FAIL", problem)
+    if "Results" not in payload:
+        return _result(case, "FAIL", "trivy misconfig inspected no configuration file")
     counts = {"CRITICAL": 0, "HIGH": 0}
+    first: list[str] = []
     for result in payload.get("Results") or []:
+        target = str(result.get("Target") or "")
         for finding in result.get("Misconfigurations") or []:
             severity = str(finding.get("Severity") or "").upper()
             if severity in counts:
                 counts[severity] += 1
-    return _result(
-        case,
-        "PASS",
-        f"trivy misconfig HIGH={counts['HIGH']} CRITICAL={counts['CRITICAL']} (report {out})",
-    )
+                if len(first) < 3:
+                    rule = str(finding.get("ID") or finding.get("AVDID") or "")
+                    first.append(f"{target} {rule}".strip())
+    detail = f"trivy misconfig HIGH={counts['HIGH']} CRITICAL={counts['CRITICAL']} (report {out})"
+    if first:
+        detail = f"{detail}; {'; '.join(first)}"
+    if counts["HIGH"] or counts["CRITICAL"]:
+        return _result(case, "FAIL", detail)
+    return _result(case, "PASS", detail)
 
 
 def assess_sbom(repo: Path, trivy_bin: str | None) -> CaseResult:
@@ -459,6 +509,8 @@ def assess_sbom(repo: Path, trivy_bin: str | None) -> CaseResult:
         return _result(case, "FAIL", missing)
     out = SECURITY / ".tools" / "sbom.cdx.json"
     out.parent.mkdir(parents=True, exist_ok=True)
+    if out.exists():
+        out.unlink()
     try:
         completed = _run(
             [
@@ -478,15 +530,12 @@ def assess_sbom(repo: Path, trivy_bin: str | None) -> CaseResult:
         )
     except (OSError, subprocess.TimeoutExpired) as error:
         return _result(case, "FAIL", f"trivy sbom failed to start: {error.__class__.__name__}")
-    if completed.returncode != 0:
-        return _result(case, "FAIL", (completed.stderr or completed.stdout or "trivy sbom failed").strip()[-500:])
-    if not out.is_file():
-        return _result(case, "PASS", "trivy sbom exited 0 with no file")
-    try:
-        payload = json.loads(out.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        return _result(case, "FAIL", "SBOM is not JSON")
+    payload, problem = _read_this_run_report(out, completed, "trivy sbom")
+    if problem:
+        return _result(case, "FAIL", problem)
     components = payload.get("components") or []
+    if not components:
+        return _result(case, "FAIL", "trivy sbom wrote no component list")
     return _result(case, "PASS", f"CycloneDX components={len(components)} sha_path={out}")
 
 
@@ -562,10 +611,15 @@ def run_cases(
 
 def write_report(results: list[CaseResult], dest: Path, profile: str) -> None:
     dest.mkdir(parents=True, exist_ok=True)
+    versions = _pinned_versions()
     payload = {
         "profile": profile,
         "use_case": "CU78",
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "trivy_version": versions["trivy"],
+        "semgrep_version": versions["semgrep"],
+        "trivy_db_date": _trivy_db_date(),
+        "trivy_java_db_date": _trivy_java_db_date(),
         "cases": [asdict(result) for result in results],
         "summary": {
             "pass": sum(1 for result in results if result.status == "PASS"),
@@ -597,6 +651,10 @@ def write_report(results: list[CaseResult], dest: Path, profile: str) -> None:
         f"<p>CU78 · {html.escape(payload['generated_at'])} · "
         f"pass {payload['summary']['pass']} · fail {payload['summary']['fail']} · "
         f"skip {payload['summary']['skip']}</p>"
+        f"<p>Trivy {html.escape(payload['trivy_version'])} · "
+        f"Semgrep {html.escape(payload['semgrep_version'])} · "
+        f"vulnerability data {html.escape(payload['trivy_db_date'] or 'missing')} · "
+        f"Java data {html.escape(payload['trivy_java_db_date'] or 'missing')}</p>"
         "<table><tr><th>Case</th><th>Family</th><th>Status</th><th>Local tool</th><th>CI tool</th><th>Detail</th></tr>"
         + "".join(rows)
         + "</table></body></html>\n"

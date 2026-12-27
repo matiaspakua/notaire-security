@@ -733,11 +733,11 @@ class ReleaseGateFailClosedTest(unittest.TestCase):
                 dest.unlink()
                 if backup is not None:
                     backup.rename(dest)
-        self.assertNotEqual(0, code)
-        payload = json.loads((report / "report.json").read_text(encoding="utf-8"))
-        iac = [row for row in payload["cases"] if row["id"] == "SEC-IAC-01"][0]
-        self.assertEqual("FAIL", iac["status"], iac)
-        self.assertTrue(iac["blocking"], iac)
+            self.assertNotEqual(0, code)
+            payload = json.loads((report / "report.json").read_text(encoding="utf-8"))
+            iac = [row for row in payload["cases"] if row["id"] == "SEC-IAC-01"][0]
+            self.assertEqual("FAIL", iac["status"], iac)
+            self.assertTrue(iac["blocking"], iac)
 
     def test_release_gate_fails_every_check_without_its_scanner_or_data(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -779,7 +779,9 @@ class ReleaseGateFailClosedTest(unittest.TestCase):
             self.assertNotEqual("PASS", result.status)
             self.assertNotEqual("SKIP", result.status)
             self.assertIn("ensure_local_tools.sh", result.detail)
-        self.assertIsNone(resolved, "an unpinned trivy on the PATH was accepted")
+        self.assertNotEqual(str(path_trivy), resolved, "an unpinned trivy on the PATH was accepted")
+        if resolved is not None:
+            self.assertTrue(str(resolved).endswith("/.tools/bin/trivy"), resolved)
 
     def test_trivy_check_passes_only_on_a_report_of_this_run(self):
         report_states = ("missing", "old", "empty", "not-json", "no-content", "complete")
